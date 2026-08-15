@@ -195,6 +195,22 @@ scripts:
 sudo apt install ./dist/*.deb && sudo apt purge thinkpad-x14-speaker-unmute-dkms
 ```
 
+A local build proves less than it looks like it does: this workstation has the
+packaging toolchain installed, so a build dependency missing from the CI image
+still succeeds here. That is exactly how the `dh-sequence-dkms` gap reached a
+tagged pipeline. To test what CI will actually see, build in the same clean
+container:
+
+```bash
+docker run --rm -v "$PWD:/w:ro" debian:12 bash -c '
+  cp -a /w /tmp/s && cd /tmp/s
+  apt-get update -qq
+  apt-get install -y -qq dkms dh-dkms debhelper dpkg-dev build-essential fakeroot
+  bash packaging/build-deb.sh'
+```
+
+The same applies to `fedora:44` and `almalinux:10` for the RPMs.
+
 ### 3. Tag and push
 
 ```bash

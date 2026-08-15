@@ -54,7 +54,7 @@ lint:
   image: debian:12
   script:
     - apt-get update -qq
-    - apt-get install -y -qq shellcheck rpm >/dev/null
+    - apt-get install -y -qq shellcheck rpm dpkg-dev >/dev/null
     - *version
     # The packaging refers to src/ from four places (debian/rules, the spec,
     # the PKGBUILD and install.sh). Catch a half-finished move here rather
@@ -68,6 +68,17 @@ lint:
       done
       grep -q "^${SRC}/dkms.conf$" "debian/${PKG}-dkms.dkms" || {
         echo "debian/${PKG}-dkms.dkms does not point at ${SRC}/dkms.conf" >&2; exit 1; }
+    # Every Build-Depends must be installable in the build image. A missing one
+    # otherwise surfaces only as a dpkg-checkbuilddeps abort in build:deb,
+    # after the slow install step has already run.
+    - |
+      DEPS=$(dpkg-checkbuilddeps 2>&1 || true)
+      if echo "$DEPS" | grep -q "Unmet build dependencies"; then
+        echo "$DEPS" >&2
+        echo "the build image is missing a Build-Depends listed in debian/control" >&2
+        exit 1
+      fi
+      echo "build dependencies satisfiable"
     - shellcheck -S warning install.sh uninstall.sh tools/*.sh packaging/*.sh
     - rpmspec -P "packaging/${PKG}.spec" > /dev/null
     - |
@@ -86,7 +97,9 @@ build:deb:
   image: debian:12
   script:
     - apt-get update -qq
-    - apt-get install -y -qq dkms debhelper dpkg-dev build-essential fakeroot >/dev/null
+    # dh-dkms is a separate package from dkms and is what provides the
+    # dh-sequence-dkms build dependency; without it dpkg-checkbuilddeps aborts.
+    - apt-get install -y -qq dkms dh-dkms debhelper dpkg-dev build-essential fakeroot >/dev/null
     - *version
     - bash packaging/build-deb.sh
     # dh_dkms fails silently if debian/<package>.dkms is missing or points at
