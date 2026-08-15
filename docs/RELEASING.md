@@ -175,8 +175,15 @@ on a mismatch, but the last two are only caught by a human.
 | `install.sh` | `VERSION` |
 | `packaging/PKGBUILD` | `pkgver` |
 
-Also bump `MODULE_VERSION` in `src/thinkpad_x14_speaker_unmute.c`, and update the
-version in the README's example filenames.
+Also bump `MODULE_VERSION` in `src/thinkpad_x14_speaker_unmute.c`, and update
+the example filenames and release URLs in **both** `README.md` and
+`README.zh-CN.md`. The two are kept in step by hand; nothing checks that they
+agree, so this catches it:
+
+```bash
+diff <(grep -oE '1\.[0-9]+[-_.][^ )]*|releases/v1\.[0-9]+' README.md) \
+     <(grep -oE '1\.[0-9]+[-_.][^ )]*|releases/v1\.[0-9]+' README.zh-CN.md)
+```
 
 ### 2. Test locally
 

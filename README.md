@@ -1,5 +1,7 @@
 # thinkpad-x14-speaker-unmute
 
+**English** · [简体中文](README.zh-CN.md)
+
 The built-in speakers of the Lenovo ThinkPad X14 Gen 1 are silent under Linux
 after a cold boot. This kernel module fixes it.
 

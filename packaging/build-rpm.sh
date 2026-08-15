@@ -27,7 +27,7 @@ mkdir -p "${TOP}"/{SOURCES,SPECS,BUILD,RPMS,SRPMS}
 # Tarball layout must match %autosetup's expectation: <name>-<version>/
 STAGE="${TOP}/stage/${PKG}-${VER}"
 mkdir -p "$STAGE"
-cp -a "${ROOT}"/LICENSE "${ROOT}"/README.md "$STAGE/"
+cp -a "${ROOT}"/LICENSE "${ROOT}"/README.md "${ROOT}"/README.zh-CN.md "$STAGE/"
 mkdir -p "${STAGE}/src" "${STAGE}/docs"
 cp -a "${ROOT}"/src/. "${STAGE}/src/"
 cp -a "${ROOT}"/docs/*.md "${STAGE}/docs/"
