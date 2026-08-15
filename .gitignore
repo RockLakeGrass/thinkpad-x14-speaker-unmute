@@ -19,6 +19,9 @@ debian/debhelper-build-stamp
 debian/files
 debian/*.substvars
 debian/*.debhelper.log
+# dh_dkms output: a stale copy of dkms.conf plus generated maintainer
+# scripts, both stamped with the build host's dkms version.
+debian/*.debhelper
 debian/thinkpad-x14-speaker-unmute-dkms/
 
 # Tool output
