@@ -113,19 +113,19 @@ on a mismatch, but the last two are only caught by a human.
 
 | File | Field |
 |---|---|
-| `dkms.conf` | `PACKAGE_VERSION` |
+| `src/dkms.conf` | `PACKAGE_VERSION` |
 | `packaging/thinkpad-x14-speaker-unmute.spec` | `Version:` and a `%changelog` entry |
 | `debian/changelog` | a new stanza (native versioning, so `1.1`, not `1.1-1`) |
 | `install.sh` | `VERSION` |
 | `packaging/PKGBUILD` | `pkgver` |
 
-Also bump `MODULE_VERSION` in `thinkpad_x14_speaker_unmute.c`, and update the
+Also bump `MODULE_VERSION` in `src/thinkpad_x14_speaker_unmute.c`, and update the
 version in the README's example filenames.
 
 ### 2. Test locally
 
 ```bash
-make && sudo ./tools/verify.sh          # module behaviour
+make -C src && sudo ./tools/verify.sh   # module behaviour
 shellcheck -S warning install.sh uninstall.sh tools/*.sh packaging/*.sh
 glab ci lint .gitlab-ci.yml             # pipeline config
 bash packaging/build-deb.sh             # needs debhelper, dh-dkms, dpkg-dev
@@ -149,7 +149,7 @@ git push origin main --tags
 The pipeline then:
 
 1. `lint` — shellcheck, spec parse, and a check that the tag matches
-   `dkms.conf` and the spec.
+   `src/dkms.conf` and the spec.
 2. `build:deb` on `debian:12`, `build:rpm` on `almalinux:9` and `fedora:41`.
 3. `publish:generic` — uploads every artefact plus `install.sh` and
    `SHA256SUMS` to the generic package registry.

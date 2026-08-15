@@ -7,7 +7,7 @@
 # Requires a Docker executor on amd64; see the `default: tags:` block below.
 #
 # Tag format: v<version>, e.g. v1.0. The pipeline refuses to run if the tag
-# disagrees with PACKAGE_VERSION in dkms.conf.
+# disagrees with PACKAGE_VERSION in src/dkms.conf.
 
 stages:
   - check
@@ -22,6 +22,8 @@ workflow:
 variables:
   PKG: thinkpad-x14-speaker-unmute
   MOD: thinkpad_x14_speaker_unmute
+  # The module sources (.c, Makefile, dkms.conf) live here and nowhere else.
+  SRC: src
 
 # Every job must land on an amd64 runner: the packages are noarch/all, but the
 # .rpm dist tag and the DKMS build environment come from the builder, and an
@@ -36,9 +38,9 @@ default:
 # job that needs the version derives it the same way.
 .version: &version |
   VERSION="${CI_COMMIT_TAG#v}"
-  DKMS_VERSION=$(sed -n 's/^PACKAGE_VERSION="\(.*\)"/\1/p' dkms.conf)
+  DKMS_VERSION=$(sed -n 's/^PACKAGE_VERSION="\(.*\)"/\1/p' "${SRC}/dkms.conf")
   if [ "$VERSION" != "$DKMS_VERSION" ]; then
-    echo "tag ${CI_COMMIT_TAG} implies version ${VERSION}, but dkms.conf says ${DKMS_VERSION}" >&2
+    echo "tag ${CI_COMMIT_TAG} implies version ${VERSION}, but ${SRC}/dkms.conf says ${DKMS_VERSION}" >&2
     exit 1
   fi
   GENERIC_URL="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/${PKG}/${VERSION}"
@@ -54,6 +56,18 @@ lint:
     - apt-get update -qq
     - apt-get install -y -qq shellcheck rpm >/dev/null
     - *version
+    # The packaging refers to src/ from four places (debian/rules, the spec,
+    # the PKGBUILD and install.sh). Catch a half-finished move here rather
+    # than in a package that installs an empty /usr/src directory.
+    - |
+      for f in "${SRC}/${MOD}.c" "${SRC}/Makefile" "${SRC}/dkms.conf"; do
+        [ -f "$f" ] || { echo "missing ${f}" >&2; exit 1; }
+      done
+      for f in "${MOD}.c" Makefile dkms.conf; do
+        [ -e "$f" ] && { echo "stray ${f} at the repository root; it belongs in ${SRC}/" >&2; exit 1; }
+      done
+      grep -q "^${SRC}/dkms.conf$" "debian/${PKG}-dkms.dkms" || {
+        echo "debian/${PKG}-dkms.dkms does not point at ${SRC}/dkms.conf" >&2; exit 1; }
     - shellcheck -S warning install.sh uninstall.sh tools/*.sh packaging/*.sh
     - rpmspec -P "packaging/${PKG}.spec" > /dev/null
     - |
@@ -75,6 +89,18 @@ build:deb:
     - apt-get install -y -qq dkms debhelper dpkg-dev build-essential fakeroot >/dev/null
     - *version
     - bash packaging/build-deb.sh
+    # dh_dkms fails silently if debian/<package>.dkms is missing or points at
+    # the wrong path: the .deb builds, installs, and ships no module at all.
+    - |
+      DEB=$(ls dist/*.deb)
+      CONTENTS=$(dpkg-deb -c "$DEB")
+      echo "$CONTENTS"
+      for want in "${MOD}.c" "Makefile" "dkms.conf"; do
+        echo "$CONTENTS" | grep -q "usr/src/${PKG}-${VERSION}/${want}\$" || {
+          echo "${DEB} is missing usr/src/${PKG}-${VERSION}/${want}" >&2; exit 1; }
+      done
+      dpkg-deb -I "$DEB" postinst >/dev/null 2>&1 || {
+        echo "${DEB} has no postinst; dh_dkms did not run" >&2; exit 1; }
   artifacts:
     paths:
       - dist/
@@ -92,6 +118,16 @@ build:rpm:
     - dnf install -y -q rpm-build rpmdevtools tar gzip sed >/dev/null
     - *version
     - bash packaging/build-rpm.sh
+    # The spec installs from src/ inside the tarball, so an incomplete tarball
+    # produces a package with an empty /usr/src directory and no error.
+    - |
+      RPM=$(ls dist/*.noarch.rpm)
+      CONTENTS=$(rpm -qlp "$RPM")
+      echo "$CONTENTS"
+      for want in "${MOD}.c" "Makefile" "dkms.conf"; do
+        echo "$CONTENTS" | grep -q "/usr/src/${PKG}-${VERSION}/${want}\$" || {
+          echo "${RPM} is missing /usr/src/${PKG}-${VERSION}/${want}" >&2; exit 1; }
+      done
   artifacts:
     paths:
       - dist/

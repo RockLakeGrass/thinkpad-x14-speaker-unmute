@@ -37,9 +37,9 @@ The module carries a DMI allowlist and refuses to load on other models.
 
 %install
 install -d -m 0755 %{buildroot}%{_usrsrc}/%{name}-%{version}
-install -m 0644 %{module_name}.c %{buildroot}%{_usrsrc}/%{name}-%{version}/
-install -m 0644 Makefile         %{buildroot}%{_usrsrc}/%{name}-%{version}/
-install -m 0644 dkms.conf        %{buildroot}%{_usrsrc}/%{name}-%{version}/
+install -m 0644 src/%{module_name}.c %{buildroot}%{_usrsrc}/%{name}-%{version}/
+install -m 0644 src/Makefile         %{buildroot}%{_usrsrc}/%{name}-%{version}/
+install -m 0644 src/dkms.conf        %{buildroot}%{_usrsrc}/%{name}-%{version}/
 
 install -d -m 0755 %{buildroot}%{_prefix}/lib/modules-load.d
 echo %{module_name} > %{buildroot}%{_prefix}/lib/modules-load.d/%{name}.conf

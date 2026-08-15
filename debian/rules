@@ -14,7 +14,7 @@ override_dh_auto_build:
 
 override_dh_auto_install:
 	install -d -m 0755 $(DEST)/usr/src/$(PKG)-$(VER)
-	install -m 0644 $(MOD).c Makefile $(DEST)/usr/src/$(PKG)-$(VER)/
+	install -m 0644 src/$(MOD).c src/Makefile $(DEST)/usr/src/$(PKG)-$(VER)/
 	install -d -m 0755 $(DEST)/usr/lib/modules-load.d
 	echo $(MOD) > $(DEST)/usr/lib/modules-load.d/$(PKG).conf
 

@@ -183,11 +183,13 @@ install_deps "$WANT_DKMS"
 # --------------------------------------------------------------------------
 # Obtain sources: use the checkout we sit in, otherwise fetch the release
 # --------------------------------------------------------------------------
+# The module sources live in src/ (the .c file, Makefile and dkms.conf); that
+# directory is what gets copied to /usr/src and handed to DKMS.
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd || echo "")"
 WORK=""
 
-if [ -n "$HERE" ] && [ -f "${HERE}/${MOD}.c" ] && [ -f "${HERE}/dkms.conf" ]; then
-    note "using sources from ${HERE}"
+if [ -n "$HERE" ] && [ -f "${HERE}/src/${MOD}.c" ] && [ -f "${HERE}/src/dkms.conf" ]; then
+    note "using sources from ${HERE}/src"
     WORK="$HERE"
 else
     [ -n "$NAMESPACE" ] || die "running standalone but NAMESPACE is unset.
@@ -201,8 +203,10 @@ script from inside a checkout of the repository."
     note "downloading ${TARBALL}"
     curl -fsSL "$TARBALL" | tar -xz -C "$WORK" --strip-components=1 || \
         die "download or extraction failed"
-    [ -f "${WORK}/${MOD}.c" ] || die "unexpected archive layout"
+    [ -f "${WORK}/src/${MOD}.c" ] || die "unexpected archive layout"
 fi
+
+SRC="${WORK}/src"
 
 # --------------------------------------------------------------------------
 # Build and install
@@ -218,7 +222,7 @@ if [ "$NO_DKMS" -eq 0 ]; then
 
     note "installing sources into ${SRCDIR}"
     rm -rf "$SRCDIR"; mkdir -p "$SRCDIR"
-    install -m 644 "${WORK}/${MOD}.c" "${WORK}/Makefile" "${WORK}/dkms.conf" "$SRCDIR/"
+    install -m 644 "${SRC}/${MOD}.c" "${SRC}/Makefile" "${SRC}/dkms.conf" "$SRCDIR/"
 
     note "building via DKMS"
     dkms add -m "$PKG" -v "$VERSION"
@@ -226,9 +230,9 @@ if [ "$NO_DKMS" -eq 0 ]; then
     dkms install -m "$PKG" -v "$VERSION"
 else
     note "building for kernel ${KVER} only"
-    make -C "$WORK" clean >/dev/null 2>&1 || true
-    make -C "$WORK"
-    make -C "$WORK" modules_install
+    make -C "$SRC" clean >/dev/null 2>&1 || true
+    make -C "$SRC"
+    make -C "$SRC" modules_install
 fi
 
 # --------------------------------------------------------------------------

@@ -1,4 +1,4 @@
-# Kernel module build artefacts
+# Kernel module build artefacts (built in src/)
 *.o
 *.ko
 *.mod

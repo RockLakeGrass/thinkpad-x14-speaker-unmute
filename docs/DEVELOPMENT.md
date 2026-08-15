@@ -108,9 +108,11 @@ there yourself. EC layouts are model- and firmware-specific.
 
 ## Building and testing
 
+The module sources live in `src/`; nothing outside it is compiled.
+
 ```bash
-make                                    # build against the running kernel
-sudo insmod ./thinkpad_x14_speaker_unmute.ko
+make -C src                             # build against the running kernel
+sudo insmod src/thinkpad_x14_speaker_unmute.ko
 sudo dmesg | tail
 sudo rmmod thinkpad_x14_speaker_unmute
 ```
@@ -150,13 +152,20 @@ bash packaging/build-deb.sh     # needs debhelper, dh-dkms, dpkg-dev
 bash packaging/build-rpm.sh     # needs rpm-build, rpmdevtools
 ```
 
-Both write into `dist/`. Two things are easy to get wrong:
+Both write into `dist/`. Three things are easy to get wrong:
 
 - `dh_dkms` only does anything if `debian/<package>.dkms` exists — that file is
-  what points it at `dkms.conf`. Without it you get a package with no
+  what points it at `dkms.conf`, and since the move it must read
+  `src/dkms.conf`. Without it, or with a stale path, you get a package with no
   `dkms.conf` and no maintainer scripts, and no error.
+- The RPM tarball is staged by hand in `build-rpm.sh`, so anything not copied
+  into the stage directory is simply absent from the package — again silently.
 - `dkms mkdeb` / `dkms mkrpm` were removed in dkms 3.x. The Debian package is
   built with the standard `dpkg-buildpackage` toolchain instead.
+
+Both failure modes are silent by nature, so CI inspects the built packages with
+`dpkg-deb -c` and `rpm -qlp` and fails if the three source files are not in
+`/usr/src/<name>-<version>/`.
 
 CI (`.gitlab-ci.yml`) runs only on tags: it lints, builds the `.deb` on
 `debian:12` and the `.rpm` on `almalinux:9` and `fedora:41`, publishes to the
@@ -167,9 +176,10 @@ distribution-channel setup are in [`RELEASING.md`](RELEASING.md).
 ## Repository layout
 
 ```
-thinkpad_x14_speaker_unmute.c   the kernel module
-Makefile                        out-of-tree build
-dkms.conf                       DKMS registration
+src/
+  thinkpad_x14_speaker_unmute.c the kernel module
+  Makefile                      out-of-tree build
+  dkms.conf                     DKMS registration
 install.sh                      cross-distribution installer / uninstaller
 uninstall.sh                    thin wrapper around install.sh --uninstall
 .gitlab-ci.yml                  tag-triggered build, publish and release pipeline

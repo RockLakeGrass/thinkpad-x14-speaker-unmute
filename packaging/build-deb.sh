@@ -10,13 +10,13 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-DKMS_VERSION=$(sed -n 's/^PACKAGE_VERSION="\(.*\)"/\1/p' dkms.conf)
+DKMS_VERSION=$(sed -n 's/^PACKAGE_VERSION="\(.*\)"/\1/p' src/dkms.conf)
 DEB_VERSION=$(dpkg-parsechangelog -l debian/changelog -SVersion)
 
-[ -n "$DKMS_VERSION" ] || { echo "could not read PACKAGE_VERSION from dkms.conf" >&2; exit 1; }
+[ -n "$DKMS_VERSION" ] || { echo "could not read PACKAGE_VERSION from src/dkms.conf" >&2; exit 1; }
 
 if [ "$DKMS_VERSION" != "$DEB_VERSION" ]; then
-    echo "version mismatch: dkms.conf says ${DKMS_VERSION}, debian/changelog says ${DEB_VERSION}" >&2
+    echo "version mismatch: src/dkms.conf says ${DKMS_VERSION}, debian/changelog says ${DEB_VERSION}" >&2
     exit 1
 fi
 

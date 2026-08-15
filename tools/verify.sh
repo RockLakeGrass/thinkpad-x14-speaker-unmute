@@ -12,7 +12,7 @@ set -uo pipefail
 MOD=thinkpad_x14_speaker_unmute
 IO=/sys/kernel/debug/ec/ec0/io
 OFF=59            # 0x3b
-KO="$(cd "$(dirname "$0")/.." && pwd)/${MOD}.ko"
+KO="$(cd "$(dirname "$0")/../src" && pwd)/${MOD}.ko"
 
 [ "$(id -u)" -eq 0 ] || { echo "root privileges required" >&2; exit 1; }
 

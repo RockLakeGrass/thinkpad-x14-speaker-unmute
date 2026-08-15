@@ -21,8 +21,8 @@
  * other in-kernel EC user (thinkpad_acpi, battery, thermal, _Qxx handlers)
  * through the EC driver's mutex.
  *
- * See docs/FINDINGS.md for the full analysis and the alternatives that were
- * evaluated and rejected.
+ * See docs/FINDINGS.md in the source repository for the full analysis and the
+ * alternatives that were evaluated and rejected.
  */
 
 #define pr_fmt(fmt) KBUILD_MODNAME ": " fmt

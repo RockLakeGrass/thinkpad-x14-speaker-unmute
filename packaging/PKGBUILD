@@ -16,11 +16,11 @@ sha256sums=('SKIP')
 package() {
     cd "${srcdir}/${_pkgbase}-v${pkgver}"
 
-    install -Dm644 "${_modname}.c" \
+    install -Dm644 "src/${_modname}.c" \
         "${pkgdir}/usr/src/${_pkgbase}-${pkgver}/${_modname}.c"
-    install -Dm644 Makefile \
+    install -Dm644 src/Makefile \
         "${pkgdir}/usr/src/${_pkgbase}-${pkgver}/Makefile"
-    install -Dm644 dkms.conf \
+    install -Dm644 src/dkms.conf \
         "${pkgdir}/usr/src/${_pkgbase}-${pkgver}/dkms.conf"
 
     install -Dm644 LICENSE   "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
