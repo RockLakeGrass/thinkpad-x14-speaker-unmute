@@ -10,10 +10,6 @@ suspend/resume cycle makes the speakers come back. The cause is a mute bit in
 the Embedded Controller that nothing ever clears at boot. The module clears it,
 at load time and after every resume.
 
-Unlike the widespread `ec_sys` + systemd workaround, it needs no debugfs, so it
-works on Fedora and other distributions built without `CONFIG_ACPI_EC_DEBUGFS`,
-and stays compatible with Secure Boot once signed.
-
 ## Supported hardware
 
 | | |
@@ -169,6 +165,27 @@ desktop's sound settings.
 - [`docs/acpi-interface-map.md`](docs/acpi-interface-map.md) — map of the
   firmware's ACPI audio and EC interfaces
 - [`docs/RELEASING.md`](docs/RELEASING.md) — release checklist
+
+## Acknowledgements
+
+The `EC[0x3b] bit0` offset was first identified by
+[hasukuyuki/Thinkpadx14-gen1-speaker-fix](https://github.com/hasukuyuki/Thinkpadx14-gen1-speaker-fix),
+which clears the bit with `ec_sys` and a systemd unit. That project is where
+this one started; the analysis behind the offset is its work.
+
+This is a rewrite as a kernel module rather than a different discovery. It
+exists because `ec_sys` is a debugfs interface: Fedora and RHEL do not build
+`CONFIG_ACPI_EC_DEBUGFS` at all, and where it does exist, Secure Boot's
+`integrity` lockdown rejects writes through it. Dropping debugfs also brings
+resume handling into the driver instead of a service, and shortens the
+read-modify-write window from milliseconds to microseconds. The kernel calls
+underneath are the same `ec_read` / `ec_write` pair either way.
+
+Also useful:
+
+- The [Arch Linux forum thread](https://bbs.archlinux.org/viewtopic.php?id=313510)
+  reporting the same symptom on the same model and HDA subsystem ID, which
+  confirmed this is a firmware defect rather than one faulty machine.
 
 ## License
 

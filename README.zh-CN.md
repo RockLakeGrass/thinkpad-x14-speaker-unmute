@@ -6,8 +6,6 @@
 
 其他一切都正常 —— 耳机、蓝牙、USB 音频 —— 而且挂起唤醒一次之后扬声器就恢复了。根因是嵌入式控制器（EC）里的一个静音位在开机时没有任何东西去清除它。本模块在加载时和每次唤醒后清除它。
 
-与流传较广的 `ec_sys` + systemd 方案不同，它不依赖 debugfs，所以在 Fedora 以及其他没有编译 `CONFIG_ACPI_EC_DEBUGFS` 的发行版上同样可用，签名后也能在 Secure Boot 下工作。
-
 ## 支持的硬件
 
 | | |
@@ -140,6 +138,18 @@ sudo bash install.sh --uninstall                  # 安装脚本
 - [`docs/FINDINGS.md`](docs/FINDINGS.md) —— 完整的调查记录：根因、证据、被推翻的假设，以及为什么选择当前方案
 - [`docs/acpi-interface-map.md`](docs/acpi-interface-map.md) —— 固件 ACPI 音频与 EC 接口的映射
 - [`docs/RELEASING.md`](docs/RELEASING.md) —— 发布流程清单
+
+## 致谢
+
+`EC[0x3b] bit0` 这个偏移最早由
+[hasukuyuki/Thinkpadx14-gen1-speaker-fix](https://github.com/hasukuyuki/Thinkpadx14-gen1-speaker-fix)
+定位，它用 `ec_sys` 加一个 systemd 服务来清除这一位。本项目正是从那里起步的，偏移背后的分析工作归功于它。
+
+本项目是把同一个修复重写成内核模块，而不是另一次独立发现。之所以重写，是因为 `ec_sys` 是一个 debugfs 接口：Fedora 和 RHEL 根本没有编译 `CONFIG_ACPI_EC_DEBUGFS`；而即使存在，Secure Boot 的 `integrity` lockdown 也会拒绝通过它写入。摆脱 debugfs 之后，唤醒处理可以放进驱动本身而不是一个服务里，读-改-写的时间窗也从毫秒级缩短到微秒级。两种方式底层调用的都是同一对 `ec_read` / `ec_write`。
+
+另外还参考了：
+
+- [Arch Linux 论坛的这个帖子](https://bbs.archlinux.org/viewtopic.php?id=313510)，同机型、同 HDA 子系统 ID 下报告了相同症状，佐证这是固件缺陷而非个别机器的问题。
 
 ## 许可证
 

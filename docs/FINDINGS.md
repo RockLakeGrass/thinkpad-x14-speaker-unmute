@@ -225,7 +225,8 @@ Windows installation.
 
 1. The write path inside `ec_sys` *is* `ec_write()` (see
    [`drivers/acpi/ec_sys.c`](https://github.com/torvalds/linux/blob/master/drivers/acpi/ec_sys.c)),
-   so option A issues **the same kernel call** as the long-running original fix
+   so option A issues **the same kernel call** as the
+   [original `ec_sys` fix](https://github.com/hasukuyuki/Thinkpadx14-gen1-speaker-fix)
    and merely changes how it is triggered. Relative to the status quo it is pure
    subtraction: no debugfs dependency, no lockdown conflict, no shell processes,
    and the read-modify-write window shrinks from milliseconds to microseconds.
