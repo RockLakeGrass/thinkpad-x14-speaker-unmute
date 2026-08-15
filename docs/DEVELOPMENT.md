@@ -1,9 +1,8 @@
 # Development
 
-Background, build and test instructions for people working on this module —
-or adapting it to another machine. The evidence behind every claim here is in
-[`FINDINGS.md`](FINDINGS.md); this document assumes the conclusions and gets on
-with the code.
+Background, build and test instructions for people working on this module. The
+evidence behind every claim here is in [`FINDINGS.md`](FINDINGS.md); this
+document assumes the conclusions and gets on with the code.
 
 ## The defect
 
@@ -102,10 +101,10 @@ To persist, write `/etc/modprobe.d/thinkpad-x14-speaker-unmute.conf`:
 options thinkpad_x14_speaker_unmute ec_offset=0x3b ec_bit=0
 ```
 
-`ec_offset` and `ec_bit` exist so a different machine can be probed without
-recompiling. `force` bypasses the DMI allowlist and should only be combined with
-them once you have established the correct offset on your own hardware — see
-"Porting to another model" below.
+`ec_offset` and `ec_bit` exist so the offset can be re-checked without
+recompiling. `force` bypasses the DMI allowlist; do not combine it with a
+different offset on another machine unless you have established that offset
+there yourself. EC layouts are model- and firmware-specific.
 
 ## Building and testing
 
@@ -185,27 +184,6 @@ docs/acpi-interface-map.md      map of the firmware's ACPI audio and EC interfac
 docs/RELEASING.md               release checklist and distribution channel setup
 tools/                          diagnostic and verification scripts
 ```
-
-## Porting to another model
-
-The DMI allowlist is not a formality. EC register layouts are specific to a
-model and firmware version; the same offset on a different machine could be a
-charge threshold, a fan target or something worse. If you have the same symptom
-on another ThinkPad, establish the offset yourself before touching it:
-
-1. Dump the tables with `tools/dump-acpi.sh` and find the EC's
-   `OperationRegion` — either an `EmbeddedControl` region or, as here, a
-   `SystemMemory` mirror. If it is a mirror, prove the mapping has no offset
-   before trusting the field layout ([`FINDINGS.md`, section 3](FINDINGS.md)
-   shows how the firmware's own double declaration settles it).
-2. Diff a full 256-byte EC dump between the silent state and the working state
-   (after a suspend/resume). Candidate bits are the ones that differ.
-3. Toggle a candidate and listen. The effect is immediate and reversible.
-4. Check the surrounding field names. An *unnamed* bit is a strong signal:
-   named bits are usually driven by some ACPI method already.
-
-Then load the module with `force=1 ec_offset=… ec_bit=…` to confirm before
-adding a DMI entry.
 
 ## Upstream
 
