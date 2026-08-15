@@ -21,7 +21,7 @@ for t in /sys/firmware/acpi/tables/SSDT*; do
 done
 chmod u+w "$OUT"/*.aml
 
-cd "$OUT"
+cd "$OUT" || { echo "cannot enter $OUT" >&2; exit 1; }
 iasl -d DSDT.aml >/dev/null 2>&1
 for f in SSDT*.aml; do
     [ -e "$f" ] && iasl -e DSDT.aml -d "$f" >/dev/null 2>&1

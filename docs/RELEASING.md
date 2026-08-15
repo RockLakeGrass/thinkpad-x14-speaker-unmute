@@ -1,0 +1,127 @@
+# Releasing
+
+The canonical repository is on GitLab; GitHub is a push mirror. Releases are
+built by `.gitlab-ci.yml`, which runs only when a tag is pushed.
+
+## One-time setup
+
+### Namespace placeholders
+
+Before the first release, replace `NAMESPACE` with the real GitLab namespace in:
+
+- `README.md`
+- `install.sh` (the `NAMESPACE` variable near the top)
+- `packaging/thinkpad-x14-speaker-unmute.spec` (`URL:`)
+- `packaging/PKGBUILD` (`url=`)
+- `debian/control` (`Homepage:`)
+- `debian/copyright` (`Source:`)
+
+`install.sh` also honours `TPX14_NAMESPACE` and `TPX14_GIT_HOST` from the
+environment, which is handy for testing against a fork.
+
+### GitHub mirror
+
+GitLab pushes to GitHub, not the other way round, so GitLab stays the single
+place where tags are created.
+
+1. On GitHub, create an empty repository and a fine-grained personal access
+   token with `Contents: read and write` on it.
+2. On GitLab: **Settings → Repository → Mirroring repositories**.
+3. Add `https://github.com/USER/thinkpad-x14-speaker-unmute.git`, direction
+   **Push**, password = the GitHub token, and tick **Mirror branches and tags**.
+
+Note that the mirror only carries the git history. Release artefacts live in the
+GitLab package registry, so the README on GitHub should link back to GitLab for
+downloads.
+
+### COPR
+
+1. Create a project at <https://copr.fedorainfracloud.org>.
+2. Add build targets: `epel-9-x86_64`, `fedora-rawhide-x86_64` and the current
+   Fedora releases. The package is `noarch`, so one architecture is enough.
+3. Add a package with source type **SCM**:
+   - clone URL: the GitLab repository
+   - committish: the tag you want to build
+   - spec file: `packaging/thinkpad-x14-speaker-unmute.spec`
+   - build method: `rpkg` or `make_srpm`, whichever the project defaults to.
+
+COPR builds the same spec that CI does, so a green `build:rpm` job is a good
+predictor of a green COPR build.
+
+### AUR
+
+1. Register at <https://aur.archlinux.org> and upload an SSH public key.
+2. `git clone ssh://aur@aur.archlinux.org/thinkpad-x14-speaker-unmute-dkms.git`
+3. Copy in `packaging/PKGBUILD`, then:
+
+   ```bash
+   updpkgsums                       # fill in sha256sums
+   makepkg --printsrcinfo > .SRCINFO
+   git add PKGBUILD .SRCINFO && git commit && git push
+   ```
+
+`sha256sums` is currently `SKIP`; replace it with the real checksum of the
+release tarball before publishing, so users are not trusting an unverified
+download.
+
+## Cutting a release
+
+### 1. Bump the version in all five places
+
+The pipeline cross-checks the first three and fails the `lint` or `build` stage
+on a mismatch, but the last two are only caught by a human.
+
+| File | Field |
+|---|---|
+| `dkms.conf` | `PACKAGE_VERSION` |
+| `packaging/thinkpad-x14-speaker-unmute.spec` | `Version:` and a `%changelog` entry |
+| `debian/changelog` | a new stanza (native versioning, so `1.1`, not `1.1-1`) |
+| `install.sh` | `VERSION` |
+| `packaging/PKGBUILD` | `pkgver` |
+
+Also bump `MODULE_VERSION` in `thinkpad_x14_speaker_unmute.c`, and update the
+version in the README's example filenames.
+
+### 2. Test locally
+
+```bash
+make && sudo ./tools/verify.sh          # module behaviour
+shellcheck -S warning install.sh uninstall.sh tools/*.sh packaging/*.sh
+bash packaging/build-deb.sh             # needs debhelper, dh-dkms, dpkg-dev
+bash packaging/build-rpm.sh             # needs rpm-build, rpmdevtools
+```
+
+Then install and remove the resulting packages once, to exercise the maintainer
+scripts:
+
+```bash
+sudo apt install ./dist/*.deb && sudo apt purge thinkpad-x14-speaker-unmute-dkms
+```
+
+### 3. Tag and push
+
+```bash
+git tag -a v1.1 -m "v1.1"
+git push origin main --tags
+```
+
+The pipeline then:
+
+1. `lint` — shellcheck, spec parse, and a check that the tag matches
+   `dkms.conf` and the spec.
+2. `build:deb` on `debian:12`, `build:rpm` on `almalinux:9` and `fedora:41`.
+3. `publish:generic` — uploads every artefact plus `install.sh` and
+   `SHA256SUMS` to the generic package registry.
+4. `publish:deb-registry` — also pushes the `.deb` to GitLab's Debian registry.
+   That registry is still experimental and gated behind the `debian_packages`
+   feature flag on many instances, so the job is `allow_failure: true`; the
+   `.deb` is always reachable through the generic registry and the release page.
+5. `release` — creates the GitLab release, generating asset links from whatever
+   was actually built rather than from hard-coded filenames.
+
+### 4. Afterwards
+
+- Trigger a COPR rebuild against the new tag.
+- Update the AUR `pkgver` and `sha256sums`, regenerate `.SRCINFO`, push.
+- Confirm the installer permalink resolves:
+  `https://gitlab.com/NAMESPACE/thinkpad-x14-speaker-unmute/-/releases/v1.1/downloads/install.sh`

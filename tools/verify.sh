@@ -9,7 +9,7 @@
 # The speakers are muted for a few seconds. Fully reversible.
 set -uo pipefail
 
-MOD=x14g1_speaker_unmute
+MOD=thinkpad_x14_speaker_unmute
 IO=/sys/kernel/debug/ec/ec0/io
 OFF=59            # 0x3b
 KO="$(cd "$(dirname "$0")/.." && pwd)/${MOD}.ko"

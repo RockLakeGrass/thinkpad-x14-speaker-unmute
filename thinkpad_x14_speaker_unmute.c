@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /*
- * x14g1_speaker_unmute - clear the EC speaker-amplifier hard-mute bit on the
- *			  Lenovo ThinkPad X14 Gen 1.
+ * thinkpad_x14_speaker_unmute - clear the EC speaker-amplifier hard-mute bit
+ *				 on the Lenovo ThinkPad X14 Gen 1.
  *
  * On this machine the Embedded Controller comes out of a cold boot with the
  * speaker amplifier hard-mute bit set (EC RAM offset 0x3b, bit 0).  The bit is
@@ -35,20 +35,20 @@
 #include <linux/platform_device.h>
 #include <linux/types.h>
 
-#define X14G1_EC_AMP_OFFSET	0x3b
-#define X14G1_EC_AMP_MUTE_BIT	0
+#define TPX14_EC_AMP_OFFSET	0x3b
+#define TPX14_EC_AMP_MUTE_BIT	0
 
 static bool force;
 module_param(force, bool, 0444);
 MODULE_PARM_DESC(force,
-	"Load even when the DMI whitelist does not match (default: false)");
+	"Load even when the DMI allowlist does not match (default: false)");
 
-static unsigned int ec_offset = X14G1_EC_AMP_OFFSET;
+static unsigned int ec_offset = TPX14_EC_AMP_OFFSET;
 module_param(ec_offset, uint, 0444);
 MODULE_PARM_DESC(ec_offset,
 	"EC RAM offset of the amplifier hard-mute byte (default: 0x3b)");
 
-static unsigned int ec_bit = X14G1_EC_AMP_MUTE_BIT;
+static unsigned int ec_bit = TPX14_EC_AMP_MUTE_BIT;
 module_param(ec_bit, uint, 0444);
 MODULE_PARM_DESC(ec_bit,
 	"Bit index within that byte, 0-7 (default: 0)");
@@ -65,7 +65,7 @@ MODULE_PARM_DESC(ec_bit,
  * the firmware's \MBEC helper) trades that for a path the firmware itself
  * never exercises under Linux.  See docs/FINDINGS.md.
  */
-static void x14g1_clear_mute(const char *when)
+static void tpx14_clear_mute(const char *when)
 {
 	u8 val, new_val;
 	int err;
@@ -95,15 +95,15 @@ static void x14g1_clear_mute(const char *when)
 		when, ec_offset, val, new_val);
 }
 
-static int x14g1_probe(struct platform_device *pdev)
+static int tpx14_probe(struct platform_device *pdev)
 {
-	x14g1_clear_mute("boot");
+	tpx14_clear_mute("boot");
 	return 0;
 }
 
-static int x14g1_resume(struct device *dev)
+static int tpx14_resume(struct device *dev)
 {
-	x14g1_clear_mute("resume");
+	tpx14_clear_mute("resume");
 	return 0;
 }
 
@@ -111,24 +111,28 @@ static int x14g1_resume(struct device *dev)
  * .resume covers S3, .thaw and .restore cover the hibernate paths.  These run
  * in the normal device-resume phase, i.e. in process context and after the
  * ACPI EC has been resumed, so ec_write() is safe to call from here.
+ *
+ * The struct is spelled out rather than built with SIMPLE_DEV_PM_OPS(): that
+ * macro has changed and been deprecated across kernel releases, while an
+ * explicit initialiser compiles unchanged from 5.x through 6.x.
  */
-static const struct dev_pm_ops x14g1_pm_ops = {
-	.resume		= x14g1_resume,
-	.thaw		= x14g1_resume,
-	.restore	= x14g1_resume,
+static const struct dev_pm_ops tpx14_pm_ops = {
+	.resume		= tpx14_resume,
+	.thaw		= tpx14_resume,
+	.restore	= tpx14_resume,
 };
 
-static struct platform_driver x14g1_driver = {
+static struct platform_driver tpx14_driver = {
 	.driver = {
 		.name	= KBUILD_MODNAME,
-		.pm	= &x14g1_pm_ops,
+		.pm	= &tpx14_pm_ops,
 	},
-	.probe = x14g1_probe,
+	.probe = tpx14_probe,
 };
 
-static struct platform_device *x14g1_device;
+static struct platform_device *tpx14_device;
 
-static const struct dmi_system_id x14g1_dmi_table[] __initconst = {
+static const struct dmi_system_id tpx14_dmi_table[] __initconst = {
 	{
 		.ident = "Lenovo ThinkPad X14 Gen 1",
 		.matches = {
@@ -138,9 +142,9 @@ static const struct dmi_system_id x14g1_dmi_table[] __initconst = {
 	},
 	{ }
 };
-MODULE_DEVICE_TABLE(dmi, x14g1_dmi_table);
+MODULE_DEVICE_TABLE(dmi, tpx14_dmi_table);
 
-static int __init x14g1_init(void)
+static int __init tpx14_init(void)
 {
 	if (ec_offset > 0xff) {
 		pr_err("ec_offset 0x%x out of range (0x00-0xff)\n", ec_offset);
@@ -152,7 +156,7 @@ static int __init x14g1_init(void)
 		return -EINVAL;
 	}
 
-	if (!dmi_check_system(x14g1_dmi_table)) {
+	if (!dmi_check_system(tpx14_dmi_table)) {
 		if (!force) {
 			pr_info("no DMI match, not loading (override with force=1)\n");
 			return -ENODEV;
@@ -160,20 +164,20 @@ static int __init x14g1_init(void)
 		pr_warn("no DMI match, loading anyway because force=1\n");
 	}
 
-	x14g1_device = platform_create_bundle(&x14g1_driver, x14g1_probe,
+	tpx14_device = platform_create_bundle(&tpx14_driver, tpx14_probe,
 					      NULL, 0, NULL, 0);
 
-	return PTR_ERR_OR_ZERO(x14g1_device);
+	return PTR_ERR_OR_ZERO(tpx14_device);
 }
 
-static void __exit x14g1_exit(void)
+static void __exit tpx14_exit(void)
 {
-	platform_device_unregister(x14g1_device);
-	platform_driver_unregister(&x14g1_driver);
+	platform_device_unregister(tpx14_device);
+	platform_driver_unregister(&tpx14_driver);
 }
 
-module_init(x14g1_init);
-module_exit(x14g1_exit);
+module_init(tpx14_init);
+module_exit(tpx14_exit);
 
 MODULE_AUTHOR("Hanming Wang");
 MODULE_DESCRIPTION("Clear the EC speaker-amplifier hard-mute bit on the ThinkPad X14 Gen 1");

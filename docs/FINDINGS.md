@@ -241,7 +241,7 @@ Windows installation.
 `_ON` / `_OFF` power resources at `DSDT.dsl:21268/21281` write `HUBS` and **may
 fire during resume**. The window is microseconds wide and occurs twice per boot,
 but it is not purely theoretical. Should this ever cause an observable problem,
-switching to option B means replacing a single function, `x14g1_clear_mute()`.
+switching to option B means replacing a single function, `tpx14_clear_mute()`.
 
 ## 7. Upstream status
 

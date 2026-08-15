@@ -1,4 +1,4 @@
-# thinkpad-x14g1-speaker-unmute
+# thinkpad-x14-speaker-unmute
 
 A small kernel module that fixes silent built-in speakers on the Lenovo ThinkPad
 X14 Gen 1 under Linux, by clearing the EC's speaker-amplifier hard-mute bit at
@@ -51,19 +51,83 @@ The module carries a DMI allowlist (`LENOVO` + `ThinkPad X14 Gen 1`) and
 
 ## Installation
 
-### Debian / Ubuntu
+Everything below installs the same DKMS module, so the kernel module is rebuilt
+automatically on kernel upgrades. Pick whichever fits your distribution.
+
+Replace `NAMESPACE` with the project's namespace in the URLs.
+
+### Packages (recommended)
+
+Each release ships a `.deb` and `.rpm` on the
+[releases page](https://gitlab.com/NAMESPACE/thinkpad-x14-speaker-unmute/-/releases),
+along with `SHA256SUMS`.
 
 ```bash
-sudo apt install dkms build-essential linux-headers-$(uname -r)
-sudo ./install.sh
+# Debian / Ubuntu
+sudo apt install ./thinkpad-x14-speaker-unmute-dkms_1.0_all.deb
+
+# RHEL / Rocky / AlmaLinux
+sudo dnf install ./thinkpad-x14-speaker-unmute-1.0-1.el9.noarch.rpm
+
+# Fedora
+sudo dnf install ./thinkpad-x14-speaker-unmute-1.0-1.fc41.noarch.rpm
 ```
 
-### RHEL / Fedora / Rocky / AlmaLinux
+`dkms` must be available. On RHEL-family distributions it comes from EPEL:
+`sudo dnf install epel-release`.
+
+### COPR (Fedora / RHEL / Rocky / AlmaLinux)
+
+Gets you a real repository with automatic updates:
 
 ```bash
-# dkms lives in EPEL on RHEL-family distributions
-sudo dnf install epel-release          # skip on Fedora
-sudo dnf install dkms gcc make kernel-devel-$(uname -r)
+sudo dnf copr enable NAMESPACE/thinkpad-x14-speaker-unmute
+sudo dnf install thinkpad-x14-speaker-unmute
+```
+
+### AUR (Arch)
+
+```bash
+paru -S thinkpad-x14-speaker-unmute-dkms
+```
+
+### Installer script
+
+For distributions without a package. It detects `apt`, `dnf`, `pacman` or
+`zypper`, installs the build dependencies, and registers the module with DKMS.
+
+```bash
+curl -fsSLO https://gitlab.com/NAMESPACE/thinkpad-x14-speaker-unmute/-/releases/v1.0/downloads/install.sh
+less install.sh
+sudo bash install.sh
+```
+
+The one-liner form works too, at the usual cost of running code you have not
+read:
+
+```bash
+curl -fsSL https://gitlab.com/NAMESPACE/thinkpad-x14-speaker-unmute/-/releases/v1.0/downloads/install.sh | sudo bash
+```
+
+The script never reads from stdin, so piping does not confuse it. Useful flags:
+
+| Flag | Effect |
+|---|---|
+| `--no-dkms` | Build for the running kernel only; re-run after each kernel upgrade |
+| `--uninstall` | Remove the module, DKMS entry and boot-time config |
+| `--force` | Install on hardware outside the allowlist. See the warning below. |
+
+**The script refuses to run on anything that is not a ThinkPad X14 Gen 1.** It
+writes to an Embedded Controller register whose meaning has only been
+established for this model; elsewhere the same offset could control charging or
+fans. `--force` exists for people who have verified the offset on their own
+hardware, and nobody else.
+
+### From source
+
+```bash
+git clone https://gitlab.com/NAMESPACE/thinkpad-x14-speaker-unmute
+cd thinkpad-x14-speaker-unmute
 sudo ./install.sh
 ```
 
@@ -82,31 +146,22 @@ sudo mokutil --import /var/lib/dkms/mok.pub
 On Ubuntu the key is usually at `/var/lib/shim-signed/mok/MOK.der`. `install.sh`
 detects the Secure Boot state and points at the right path.
 
-### Without DKMS
-
-```bash
-sudo ./install.sh --no-dkms
-```
-
-Builds and installs for the running kernel only. You must re-run it after every
-kernel upgrade.
-
 ## Verifying
 
 ```bash
-sudo dmesg | grep x14g1
+sudo dmesg | grep thinkpad_x14
 ```
 
 Expected output:
 
 ```
-x14g1_speaker_unmute: boot: EC[0x3b] 0x19 -> 0x18, speaker amplifier unmuted
+thinkpad_x14_speaker_unmute: boot: EC[0x3b] 0x19 -> 0x18, speaker amplifier unmuted
 ```
 
 If the bit was already clear — for example right after a resume — you get:
 
 ```
-x14g1_speaker_unmute: boot: EC[0x3b]=0x18, bit0 already clear
+thinkpad_x14_speaker_unmute: boot: EC[0x3b]=0x18, bit0 already clear
 ```
 
 An end-to-end self-test is included. It mutes the speakers for a few seconds and
@@ -126,19 +181,21 @@ sudo ./tools/verify.sh
 | `ec_bit` | `0` | Bit index within that byte, 0-7 |
 
 ```bash
-sudo modprobe x14g1_speaker_unmute force=1 ec_offset=0x3b ec_bit=0
+sudo modprobe thinkpad_x14_speaker_unmute force=1 ec_offset=0x3b ec_bit=0
 ```
 
-To persist, write `/etc/modprobe.d/x14g1-speaker-unmute.conf`:
+To persist, write `/etc/modprobe.d/thinkpad-x14-speaker-unmute.conf`:
 
 ```
-options x14g1_speaker_unmute ec_offset=0x3b ec_bit=0
+options thinkpad_x14_speaker_unmute ec_offset=0x3b ec_bit=0
 ```
 
 ## Uninstalling
 
 ```bash
-sudo ./uninstall.sh
+sudo apt purge thinkpad-x14-speaker-unmute-dkms   # Debian / Ubuntu
+sudo dnf remove thinkpad-x14-speaker-unmute       # RHEL family
+sudo bash install.sh --uninstall                  # installer script
 ```
 
 ## How it works
@@ -202,14 +259,21 @@ simpler to sign this one than to sign a rebuilt `ec_sys` and then fight lockdown
 ## Repository layout
 
 ```
-x14g1_speaker_unmute.c        the kernel module
-Makefile                      out-of-tree build
-dkms.conf                     DKMS packaging
-install.sh                    install via DKMS or direct build, with Secure Boot guidance
-uninstall.sh                  removal
-docs/FINDINGS.md              full investigation record, including refuted hypotheses
-docs/acpi-interface-map.md    map of the firmware's ACPI audio and EC interfaces
-tools/                        diagnostic and verification scripts
+thinkpad_x14_speaker_unmute.c   the kernel module
+Makefile                        out-of-tree build
+dkms.conf                       DKMS registration
+install.sh                      cross-distribution installer / uninstaller
+uninstall.sh                    thin wrapper around install.sh --uninstall
+.gitlab-ci.yml                  tag-triggered build, publish and release pipeline
+debian/                         Debian packaging (dh-dkms)
+packaging/*.spec                RPM packaging, also used by COPR
+packaging/PKGBUILD              Arch packaging for the AUR
+packaging/build-deb.sh          build the .deb into dist/
+packaging/build-rpm.sh          build the .rpm and .src.rpm into dist/
+docs/FINDINGS.md                full investigation record, including refuted hypotheses
+docs/acpi-interface-map.md      map of the firmware's ACPI audio and EC interfaces
+docs/RELEASING.md               release checklist and distribution channel setup
+tools/                          diagnostic and verification scripts
 ```
 
 ## Upstream status

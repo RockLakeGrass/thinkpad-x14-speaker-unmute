@@ -12,5 +12,14 @@ modules.order
 Module.symvers
 .module-common.o
 
+# Packaging output
+dist/
+debian/.debhelper/
+debian/debhelper-build-stamp
+debian/files
+debian/*.substvars
+debian/*.debhelper.log
+debian/thinkpad-x14-speaker-unmute-dkms/
+
 # Tool output
 acpi-dump/

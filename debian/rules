@@ -1,0 +1,22 @@
+#!/usr/bin/make -f
+
+PKG  := thinkpad-x14-speaker-unmute
+MOD  := thinkpad_x14_speaker_unmute
+VER  := $(shell dpkg-parsechangelog -SVersion)
+DEST := debian/$(PKG)-dkms
+
+%:
+	dh $@
+
+# The module is shipped as source and compiled by DKMS on the target machine,
+# so there is nothing to build at packaging time.
+override_dh_auto_build:
+
+override_dh_auto_install:
+	install -d -m 0755 $(DEST)/usr/src/$(PKG)-$(VER)
+	install -m 0644 $(MOD).c Makefile $(DEST)/usr/src/$(PKG)-$(VER)/
+	install -d -m 0755 $(DEST)/usr/lib/modules-load.d
+	echo $(MOD) > $(DEST)/usr/lib/modules-load.d/$(PKG).conf
+
+override_dh_dkms:
+	dh_dkms -V $(VER)

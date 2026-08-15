@@ -1,0 +1,181 @@
+# Release pipeline for thinkpad-x14-speaker-unmute.
+#
+# Runs only when a tag is pushed. Builds a source-only DKMS .deb and .rpm,
+# publishes them to the project package registries, and creates a GitLab
+# release whose asset links give the installer a stable download URL.
+#
+# Requires a Docker executor. No runner tags are set, so this uses whatever
+# shared runners the project has; add `tags:` if you run your own.
+#
+# Tag format: v<version>, e.g. v1.0. The pipeline refuses to run if the tag
+# disagrees with PACKAGE_VERSION in dkms.conf.
+
+stages:
+  - check
+  - build
+  - publish
+  - release
+
+workflow:
+  rules:
+    - if: $CI_COMMIT_TAG
+
+variables:
+  PKG: thinkpad-x14-speaker-unmute
+  MOD: thinkpad_x14_speaker_unmute
+
+# The tag carries a leading "v" that the package version does not, so every
+# job that needs the version derives it the same way.
+.version: &version |
+  VERSION="${CI_COMMIT_TAG#v}"
+  DKMS_VERSION=$(sed -n 's/^PACKAGE_VERSION="\(.*\)"/\1/p' dkms.conf)
+  if [ "$VERSION" != "$DKMS_VERSION" ]; then
+    echo "tag ${CI_COMMIT_TAG} implies version ${VERSION}, but dkms.conf says ${DKMS_VERSION}" >&2
+    exit 1
+  fi
+  GENERIC_URL="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/${PKG}/${VERSION}"
+  echo "building ${PKG} ${VERSION}"
+
+# ---------------------------------------------------------------------------
+# check
+# ---------------------------------------------------------------------------
+lint:
+  stage: check
+  image: debian:12
+  script:
+    - apt-get update -qq
+    - apt-get install -y -qq shellcheck rpm >/dev/null
+    - *version
+    - shellcheck -S warning install.sh uninstall.sh tools/*.sh packaging/*.sh
+    - rpmspec -P "packaging/${PKG}.spec" > /dev/null
+    - |
+      SPEC_VERSION=$(rpmspec -q --qf '%{version}\n' "packaging/${PKG}.spec" | head -1)
+      if [ "$SPEC_VERSION" != "$VERSION" ]; then
+        echo "spec version ${SPEC_VERSION} does not match ${VERSION}" >&2
+        exit 1
+      fi
+    - echo "lint OK"
+
+# ---------------------------------------------------------------------------
+# build
+# ---------------------------------------------------------------------------
+build:deb:
+  stage: build
+  image: debian:12
+  script:
+    - apt-get update -qq
+    - apt-get install -y -qq dkms debhelper dpkg-dev build-essential fakeroot >/dev/null
+    - *version
+    - bash packaging/build-deb.sh
+  artifacts:
+    paths:
+      - dist/
+    expire_in: 1 week
+
+build:rpm:
+  stage: build
+  image: ${RPM_IMAGE}
+  parallel:
+    matrix:
+      # .el9 installs on RHEL 9, Rocky and AlmaLinux; .fc* covers Fedora.
+      - RPM_IMAGE: almalinux:9
+      - RPM_IMAGE: fedora:41
+  script:
+    - dnf install -y -q rpm-build rpmdevtools tar gzip sed >/dev/null
+    - *version
+    - bash packaging/build-rpm.sh
+  artifacts:
+    paths:
+      - dist/
+    expire_in: 1 week
+
+# ---------------------------------------------------------------------------
+# publish
+# ---------------------------------------------------------------------------
+# The generic package registry is stable and always available, so it is the
+# canonical home for release artefacts.
+publish:generic:
+  stage: publish
+  image: debian:12
+  script:
+    - apt-get update -qq && apt-get install -y -qq curl coreutils >/dev/null
+    - *version
+    - cp install.sh dist/
+    - cd dist
+    - sha256sum ./* > SHA256SUMS
+    - cat SHA256SUMS
+    - |
+      for f in *; do
+        echo "uploading ${f}"
+        curl --fail --silent --show-error \
+             --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+             --upload-file "${f}" \
+             "${GENERIC_URL}/${f}"
+      done
+  artifacts:
+    paths:
+      - dist/
+    expire_in: 1 week
+
+# GitLab's Debian package registry is still marked experimental and is gated
+# behind the `debian_packages` feature flag on many instances. This job is
+# allowed to fail so a disabled registry cannot block a release; the .deb is
+# always reachable through the generic registry and the release assets.
+publish:deb-registry:
+  stage: publish
+  image: debian:12
+  allow_failure: true
+  needs:
+    - lint
+    - build:deb
+  script:
+    - apt-get update -qq && apt-get install -y -qq curl >/dev/null
+    - |
+      for f in dist/*.deb; do
+        name=$(basename "${f}")
+        echo "uploading ${name} to the Debian registry"
+        curl --fail --silent --show-error \
+             --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+             --upload-file "${f}" \
+             "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/debian/${name}"
+      done
+
+# ---------------------------------------------------------------------------
+# release
+# ---------------------------------------------------------------------------
+# release-cli is driven from the script rather than the `release:` keyword so
+# the asset links can be generated from whatever was actually built, instead of
+# hard-coding filenames that change with the version and the dist tag.
+release:
+  stage: release
+  image: registry.gitlab.com/gitlab-org/release-cli:latest
+  needs:
+    - publish:generic
+  script:
+    - *version
+    - |
+      LINKS=""
+      for f in dist/*; do
+        name=$(basename "${f}")
+        LINKS="${LINKS} --assets-link {\"name\":\"${name}\",\"url\":\"${GENERIC_URL}/${name}\",\"filepath\":\"/${name}\"}"
+      done
+    - |
+      # shellcheck disable=SC2086
+      release-cli create \
+        --tag-name "${CI_COMMIT_TAG}" \
+        --name "${PKG} ${CI_COMMIT_TAG}" \
+        --description "DKMS packages for ${PKG} ${CI_COMMIT_TAG}.
+
+      Install with your package manager:
+
+          sudo dnf install ./${PKG}-${VERSION}-1.el9.noarch.rpm
+          sudo apt install ./${PKG}-dkms_${VERSION}_all.deb
+
+      Or run the installer:
+
+          curl -fsSLO ${CI_PROJECT_URL}/-/releases/${CI_COMMIT_TAG}/downloads/install.sh
+          less install.sh
+          sudo bash install.sh
+
+      Verify downloads against SHA256SUMS." \
+        ${LINKS}

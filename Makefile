@@ -1,4 +1,4 @@
-obj-m += x14g1_speaker_unmute.o
+obj-m += thinkpad_x14_speaker_unmute.o
 
 KVER ?= $(shell uname -r)
 KDIR ?= /lib/modules/$(KVER)/build

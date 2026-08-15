@@ -1,0 +1,37 @@
+# Maintainer: Hanming Wang
+pkgname=thinkpad-x14-speaker-unmute-dkms
+_pkgbase=thinkpad-x14-speaker-unmute
+_modname=thinkpad_x14_speaker_unmute
+pkgver=1.0
+pkgrel=1
+pkgdesc="Clear the EC speaker-amplifier hard-mute bit on the Lenovo ThinkPad X14 Gen 1 (DKMS)"
+arch=('any')
+url="https://gitlab.com/NAMESPACE/thinkpad-x14-speaker-unmute"
+license=('GPL-2.0-or-later')
+depends=('dkms')
+makedepends=('git')
+source=("${_pkgbase}-${pkgver}.tar.gz::${url}/-/archive/v${pkgver}/${_pkgbase}-v${pkgver}.tar.gz")
+sha256sums=('SKIP')
+
+package() {
+    cd "${srcdir}/${_pkgbase}-v${pkgver}"
+
+    install -Dm644 "${_modname}.c" \
+        "${pkgdir}/usr/src/${_pkgbase}-${pkgver}/${_modname}.c"
+    install -Dm644 Makefile \
+        "${pkgdir}/usr/src/${_pkgbase}-${pkgver}/Makefile"
+    install -Dm644 dkms.conf \
+        "${pkgdir}/usr/src/${_pkgbase}-${pkgver}/dkms.conf"
+
+    install -Dm644 LICENSE   "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+    install -Dm644 README.md "${pkgdir}/usr/share/doc/${pkgname}/README.md"
+    install -Dm644 docs/FINDINGS.md \
+        "${pkgdir}/usr/share/doc/${pkgname}/FINDINGS.md"
+    install -Dm644 docs/acpi-interface-map.md \
+        "${pkgdir}/usr/share/doc/${pkgname}/acpi-interface-map.md"
+
+    # The module carries a DMI modalias, so udev normally loads it on its own.
+    # This is a fallback.
+    install -Dm644 /dev/stdin \
+        "${pkgdir}/usr/lib/modules-load.d/${_pkgbase}.conf" <<<"${_modname}"
+}

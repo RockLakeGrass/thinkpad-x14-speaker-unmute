@@ -1,106 +1,292 @@
 #!/bin/bash
-# Install the x14g1-speaker-unmute kernel module.
 #
-# Uses DKMS by default so the module is rebuilt automatically on kernel upgrades.
-# Pass --no-dkms to build and install once for the running kernel only.
+# thinkpad-x14-speaker-unmute installer.
+#
+# Detects the distribution, installs build dependencies, and registers the
+# module with DKMS so it survives kernel upgrades.
+#
+# Recommended:
+#     curl -fsSLO https://gitlab.com/NAMESPACE/thinkpad-x14-speaker-unmute/-/releases/v1.0/downloads/install.sh
+#     less install.sh
+#     sudo bash install.sh
+#
+# Also works piped, at the usual cost of not reading what you run first:
+#     curl -fsSL .../install.sh | sudo bash
+#
+# This script never reads from stdin, so piping is safe in that respect. All
+# choices are made through flags.
+#
 set -euo pipefail
 
-PKG=x14g1-speaker-unmute
-VER=1.0
-MOD=x14g1_speaker_unmute
-SRC=/usr/src/${PKG}-${VER}
-HERE="$(cd "$(dirname "$0")" && pwd)"
-USE_DKMS=1
+# --- Set this to your namespace before publishing a release. ----------------
+NAMESPACE="${TPX14_NAMESPACE:-}"
+GIT_HOST="${TPX14_GIT_HOST:-gitlab.com}"
+# ---------------------------------------------------------------------------
 
-[ "${1:-}" = "--no-dkms" ] && USE_DKMS=0
+VERSION="1.0"
+PKG="thinkpad-x14-speaker-unmute"
+MOD="thinkpad_x14_speaker_unmute"
+SRCDIR="/usr/src/${PKG}-${VERSION}"
+
+FORCE=0
+NO_DKMS=0
+DO_UNINSTALL=0
 
 die()  { echo "error: $*" >&2; exit 1; }
 note() { echo "==> $*"; }
+warn() { echo "warning: $*" >&2; }
 
-[ "$(id -u)" -eq 0 ] || die "root privileges required, run with sudo"
+usage() {
+    cat <<EOF
+${PKG} ${VERSION}
 
-# ---------- 1. Model check ----------
-VENDOR=$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null || echo "")
-PRODVER=$(cat /sys/class/dmi/id/product_version 2>/dev/null || echo "")
-note "detected: ${VENDOR} / ${PRODVER}"
-if [ "$VENDOR" != "LENOVO" ] || [ "$PRODVER" != "ThinkPad X14 Gen 1" ]; then
-    echo "warning: DMI does not match the allowlist. The module will still be" >&2
-    echo "         installed, but it will refuse to load on this machine." >&2
-    echo "         To override, load it with force=1 - but confirm the EC offset" >&2
-    echo "         is correct for your model first." >&2
-fi
+Usage: sudo bash install.sh [options]
 
-# ---------- 2. Build dependencies ----------
-KVER=$(uname -r)
-[ -d "/lib/modules/${KVER}/build" ] || die "/lib/modules/${KVER}/build not found; install kernel headers first:
-  Debian/Ubuntu : apt install linux-headers-\$(uname -r) build-essential
-  RHEL/Fedora   : dnf install kernel-devel-\$(uname -r) gcc make"
-command -v make >/dev/null || die "make not found"
+Options:
+  --force        Install even if this machine is not a recognised ThinkPad
+                 X14 Gen 1. The module is also loaded with force=1, which
+                 bypasses its own DMI check. See the warning below.
+  --no-dkms      Build and install for the running kernel only, skipping DKMS.
+                 You must re-run after every kernel upgrade.
+  --uninstall    Remove the module, the DKMS entry and the boot-time config.
+  --version      Print the version and exit.
+  -h, --help     Show this help.
 
-# ---------- 3. Install ----------
-if [ "$USE_DKMS" -eq 1 ]; then
-    command -v dkms >/dev/null || die "dkms not found (it lives in EPEL on RHEL-family distributions), or use: $0 --no-dkms"
+--force writes to an Embedded Controller register whose meaning has only been
+established for the ThinkPad X14 Gen 1. On another machine the same offset may
+control something entirely different. Do not use it without verifying the
+offset on your own hardware first.
+EOF
+}
 
-    if dkms status -m "$PKG" -v "$VER" 2>/dev/null | grep -q .; then
-        note "removing existing DKMS entry"
-        dkms remove -m "$PKG" -v "$VER" --all >/dev/null 2>&1 || true
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --force)     FORCE=1 ;;
+        --no-dkms)   NO_DKMS=1 ;;
+        --uninstall) DO_UNINSTALL=1 ;;
+        --version)   echo "${PKG} ${VERSION}"; exit 0 ;;
+        -h|--help)   usage; exit 0 ;;
+        *)           usage >&2; die "unknown option: $1" ;;
+    esac
+    shift
+done
+
+[ "$(id -u)" -eq 0 ] || die "root privileges required; re-run with sudo"
+
+# --------------------------------------------------------------------------
+# Uninstall
+# --------------------------------------------------------------------------
+if [ "$DO_UNINSTALL" -eq 1 ]; then
+    note "unloading the module"
+    modprobe -r "$MOD" 2>/dev/null || true
+
+    note "removing the boot-time entry"
+    rm -f "/etc/modules-load.d/${PKG}.conf"
+
+    if command -v dkms >/dev/null && dkms status -m "$PKG" -v "$VERSION" 2>/dev/null | grep -q .; then
+        note "removing the DKMS entry"
+        dkms remove -m "$PKG" -v "$VERSION" --all || true
     fi
 
-    note "installing sources into $SRC"
-    rm -rf "$SRC"; mkdir -p "$SRC"
-    install -m 644 "$HERE/${MOD}.c" "$HERE/Makefile" "$HERE/dkms.conf" "$SRC/"
-
-    note "building and installing via DKMS"
-    dkms add -m "$PKG" -v "$VER"
-    dkms build -m "$PKG" -v "$VER"
-    dkms install -m "$PKG" -v "$VER"
-else
-    note "building for the running kernel ${KVER}"
-    make -C "$HERE" clean >/dev/null
-    make -C "$HERE"
-    make -C "$HERE" modules_install
+    rm -rf "$SRCDIR"
+    find /lib/modules -name "${MOD}.ko*" -print -delete 2>/dev/null || true
+    depmod -a
+    note "removed. After a reboot the speakers revert to the unfixed state."
+    exit 0
 fi
 
-# ---------- 4. Load at boot ----------
-# The module carries a DMI modalias, so udev coldplug normally loads it on its
-# own. This is a fallback for setups where that does not happen.
-echo "$MOD" > /etc/modules-load.d/${PKG}.conf
+# --------------------------------------------------------------------------
+# Hardware gate
+# --------------------------------------------------------------------------
+VENDOR=$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null || echo "unknown")
+PRODVER=$(cat /sys/class/dmi/id/product_version 2>/dev/null || echo "unknown")
+BIOS=$(cat /sys/class/dmi/id/bios_version 2>/dev/null || echo "unknown")
+
+note "machine: ${VENDOR} / ${PRODVER} / BIOS ${BIOS}"
+
+if [ "$VENDOR" != "LENOVO" ] || [ "$PRODVER" != "ThinkPad X14 Gen 1" ]; then
+    if [ "$FORCE" -ne 1 ]; then
+        cat >&2 <<EOF
+
+This machine is not a Lenovo ThinkPad X14 Gen 1.
+
+  expected : LENOVO / ThinkPad X14 Gen 1
+  found    : ${VENDOR} / ${PRODVER}
+
+This project writes to an Embedded Controller register. EC layouts differ
+between models and firmware versions, and the same offset elsewhere could
+control charging, fans or something equally unpleasant to get wrong.
+
+Refusing to continue. If you have verified the offset on your own hardware,
+re-run with --force.
+EOF
+        exit 1
+    fi
+    warn "DMI mismatch overridden with --force"
+fi
+
+# --------------------------------------------------------------------------
+# Distribution detection and dependencies
+# --------------------------------------------------------------------------
+. /etc/os-release 2>/dev/null || die "cannot read /etc/os-release"
+FAMILY="${ID_LIKE:-$ID}"
+note "distribution: ${PRETTY_NAME:-$ID}"
+
+KVER=$(uname -r)
+
+install_deps() {
+    local want_dkms=$1
+    local extra=()
+
+    [ "$want_dkms" -eq 1 ] && extra=(dkms)
+
+    case " $FAMILY $ID " in
+        *" debian "*|*" ubuntu "*)
+            note "installing dependencies with apt"
+            apt-get update -qq
+            apt-get install -y build-essential "linux-headers-${KVER}" "${extra[@]}"
+            ;;
+        *" fedora "*|*" rhel "*|*" centos "*)
+            note "installing dependencies with dnf"
+            local dnf=dnf
+            command -v dnf >/dev/null || dnf=yum
+            # dkms lives in EPEL on RHEL-family distributions.
+            if [ "$want_dkms" -eq 1 ] && ! command -v dkms >/dev/null && [ "$ID" != "fedora" ]; then
+                "$dnf" install -y epel-release || \
+                    warn "could not install epel-release; dkms may be unavailable"
+            fi
+            "$dnf" install -y gcc make "kernel-devel-${KVER}" "${extra[@]}"
+            ;;
+        *" arch "*)
+            note "installing dependencies with pacman"
+            pacman -Sy --needed --noconfirm base-devel linux-headers "${extra[@]}"
+            ;;
+        *" suse "*|*" opensuse "*)
+            note "installing dependencies with zypper"
+            zypper --non-interactive install -y gcc make kernel-devel "${extra[@]}"
+            ;;
+        *)
+            warn "unrecognised distribution '${ID}', skipping dependency installation"
+            warn "you need: gcc, make, and kernel headers for ${KVER}"
+            [ "$want_dkms" -eq 1 ] && warn "and dkms"
+            ;;
+    esac
+}
+
+WANT_DKMS=1
+[ "$NO_DKMS" -eq 1 ] && WANT_DKMS=0
+install_deps "$WANT_DKMS"
+
+[ -d "/lib/modules/${KVER}/build" ] || \
+    die "kernel headers for ${KVER} are still missing; install them and re-run"
+
+# --------------------------------------------------------------------------
+# Obtain sources: use the checkout we sit in, otherwise fetch the release
+# --------------------------------------------------------------------------
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd || echo "")"
+WORK=""
+
+if [ -n "$HERE" ] && [ -f "${HERE}/${MOD}.c" ] && [ -f "${HERE}/dkms.conf" ]; then
+    note "using sources from ${HERE}"
+    WORK="$HERE"
+else
+    [ -n "$NAMESPACE" ] || die "running standalone but NAMESPACE is unset.
+Set it in the script, or export TPX14_NAMESPACE=<your-namespace>, or run this
+script from inside a checkout of the repository."
+
+    command -v curl >/dev/null || die "curl is required to download the sources"
+    WORK=$(mktemp -d)
+    trap 'rm -rf "$WORK"' EXIT
+    TARBALL="https://${GIT_HOST}/${NAMESPACE}/${PKG}/-/archive/v${VERSION}/${PKG}-v${VERSION}.tar.gz"
+    note "downloading ${TARBALL}"
+    curl -fsSL "$TARBALL" | tar -xz -C "$WORK" --strip-components=1 || \
+        die "download or extraction failed"
+    [ -f "${WORK}/${MOD}.c" ] || die "unexpected archive layout"
+fi
+
+# --------------------------------------------------------------------------
+# Build and install
+# --------------------------------------------------------------------------
+if [ "$NO_DKMS" -eq 0 ]; then
+    command -v dkms >/dev/null || \
+        die "dkms is not available on this system; re-run with --no-dkms"
+
+    if dkms status -m "$PKG" -v "$VERSION" 2>/dev/null | grep -q .; then
+        note "removing the previous DKMS entry"
+        dkms remove -m "$PKG" -v "$VERSION" --all >/dev/null 2>&1 || true
+    fi
+
+    note "installing sources into ${SRCDIR}"
+    rm -rf "$SRCDIR"; mkdir -p "$SRCDIR"
+    install -m 644 "${WORK}/${MOD}.c" "${WORK}/Makefile" "${WORK}/dkms.conf" "$SRCDIR/"
+
+    note "building via DKMS"
+    dkms add -m "$PKG" -v "$VERSION"
+    dkms build -m "$PKG" -v "$VERSION"
+    dkms install -m "$PKG" -v "$VERSION"
+else
+    note "building for kernel ${KVER} only"
+    make -C "$WORK" clean >/dev/null 2>&1 || true
+    make -C "$WORK"
+    make -C "$WORK" modules_install
+fi
+
+# --------------------------------------------------------------------------
+# Load at boot
+# --------------------------------------------------------------------------
+# The module ships a DMI modalias, so udev coldplug normally loads it by
+# itself. This is a fallback for setups where that does not happen.
+mkdir -p /etc/modules-load.d
+echo "$MOD" > "/etc/modules-load.d/${PKG}.conf"
 note "wrote /etc/modules-load.d/${PKG}.conf"
 
-# ---------- 5. Secure Boot ----------
+if [ "$FORCE" -eq 1 ]; then
+    mkdir -p /etc/modprobe.d
+    echo "options ${MOD} force=1" > "/etc/modprobe.d/${PKG}.conf"
+    warn "wrote /etc/modprobe.d/${PKG}.conf with force=1"
+fi
+
+# --------------------------------------------------------------------------
+# Secure Boot
+# --------------------------------------------------------------------------
 if command -v mokutil >/dev/null && mokutil --sb-state 2>/dev/null | grep -qi enabled; then
     echo
-    note "Secure Boot is enabled"
-    if [ -f /var/lib/dkms/mok.pub ]; then
-        echo "    DKMS signed the module with /var/lib/dkms/mok.pub."
-        echo "    If that key is not enrolled yet, run:"
-        echo "      sudo mokutil --import /var/lib/dkms/mok.pub"
-        echo "    then reboot and choose 'Enroll MOK' in the MokManager screen."
-    elif [ -f /var/lib/shim-signed/mok/MOK.der ]; then
-        echo "    Found /var/lib/shim-signed/mok/MOK.der. If it is not enrolled yet:"
-        echo "      sudo mokutil --import /var/lib/shim-signed/mok/MOK.der"
-    else
-        echo "    No signing key found. Unsigned modules cannot load under Secure Boot."
-        echo "    Either disable Secure Boot or configure DKMS module signing and"
-        echo "    re-run this script."
+    note "Secure Boot is enabled - the module must be signed to load"
+    for key in /var/lib/dkms/mok.pub /var/lib/shim-signed/mok/MOK.der; do
+        if [ -f "$key" ]; then
+            echo "    DKMS signed the module with ${key}."
+            echo "    If that key is not enrolled yet:"
+            echo "      sudo mokutil --import ${key}"
+            echo "    then reboot and choose 'Enroll MOK' in the MokManager screen."
+            break
+        fi
+    done
+    if [ ! -f /var/lib/dkms/mok.pub ] && [ ! -f /var/lib/shim-signed/mok/MOK.der ]; then
+        echo "    No signing key found. Either configure DKMS module signing"
+        echo "    or disable Secure Boot."
     fi
     echo
 fi
 
-# ---------- 6. Load and verify ----------
+# --------------------------------------------------------------------------
+# Load and report
+# --------------------------------------------------------------------------
 note "loading the module"
 modprobe -r "$MOD" 2>/dev/null || true
+
 if modprobe "$MOD"; then
     echo
     note "kernel log:"
-    dmesg | grep "$MOD" | tail -3 | sed 's/^/    /'
+    dmesg 2>/dev/null | grep "$MOD" | tail -3 | sed 's/^/    /'
     echo
-    note "installation complete."
+    note "done. Uninstall with: sudo bash install.sh --uninstall"
 else
     echo
-    echo "The module failed to load. Common causes:" >&2
-    echo "  - Secure Boot is enabled but the MOK is not enrolled (see above)" >&2
-    echo "  - DMI mismatch (not a ThinkPad X14 Gen 1)" >&2
-    echo "  Details: journalctl -k | grep -E '$MOD|Lockdown'" >&2
+    {
+        echo "The module failed to load. Common causes:"
+        echo "  - Secure Boot is enabled but the MOK is not enrolled (see above)"
+        echo "  - DMI mismatch: the module refuses unknown hardware by design"
+        echo "  Details: journalctl -k | grep -E '${MOD}|Lockdown'"
+    } >&2
     exit 1
 fi
