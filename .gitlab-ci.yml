@@ -24,6 +24,10 @@ variables:
   MOD: thinkpad_x14_speaker_unmute
   # The module sources (.c, Makefile, dkms.conf) live here and nowhere else.
   SRC: src
+  # Suite name for the Debian package registry. The package is source-only and
+  # Architecture: all, so it is not tied to a Debian release and one suite
+  # serves every Debian and Ubuntu version.
+  DEB_CODENAME: stable
 
 # Every job must land on an amd64 runner: the packages are noarch/all, but the
 # .rpm dist tag and the DKMS build environment come from the builder, and an
@@ -214,14 +218,34 @@ publish:deb-registry:
     - build:deb
   script:
     - apt-get update -qq && apt-get install -y -qq curl >/dev/null
+    - *version
+    # A package can only be uploaded into a distribution that already exists.
+    # Creating one that is already there is an error, which is not: this job
+    # runs on every tag and only the first one needs to create anything.
+    #
+    # This call is the one place a JOB-TOKEN header is correct - the
+    # distributions API accepts it, the upload endpoint below does not.
+    - |
+      echo "ensuring the '${DEB_CODENAME}' distribution exists"
+      curl --silent --show-error --request POST \
+           --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+           "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/debian_distributions?codename=${DEB_CODENAME}" \
+        || echo "could not create it; assuming it is already there"
+      echo
+    # Uploads use basic auth with the literal username gitlab-ci-token, not a
+    # JOB-TOKEN header; a header here is what produced a 404 rather than a 401.
+    #
+    # distribution and component have to be passed explicitly because we upload
+    # a bare .deb. The usual route is to hand GitLab a .changes file carrying
+    # that metadata, but build-deb.sh builds binary-only and deletes it.
     - |
       for f in dist/*.deb; do
         name=$(basename "${f}")
-        echo "uploading ${name} to the Debian registry"
-        curl --fail --silent --show-error \
-             --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+        echo "uploading ${name} to ${DEB_CODENAME}/main"
+        curl --fail-with-body --silent --show-error \
+             --user "gitlab-ci-token:${CI_JOB_TOKEN}" \
              --upload-file "${f}" \
-             "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/debian/${name}"
+             "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/debian/${name}?distribution=${DEB_CODENAME}&component=main"
       done
 
 # ---------------------------------------------------------------------------

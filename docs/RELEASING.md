@@ -225,12 +225,36 @@ The pipeline then:
 2. `build:deb` on `debian:12`, `build:rpm` on `fedora:44` and `almalinux:10`.
 3. `publish:generic` — uploads every artefact plus `install.sh` and
    `SHA256SUMS` to the generic package registry.
-4. `publish:deb-registry` — also pushes the `.deb` to GitLab's Debian registry.
-   That registry is enabled on this instance but is still an experimental
-   GitLab feature, so the job is `allow_failure: true`; the `.deb` is always
-   reachable through the generic registry and the release page.
+4. `publish:deb-registry` — also pushes the `.deb` to GitLab's Debian registry,
+   which is what gives Debian and Ubuntu users an `apt` repository rather than
+   a file to download. See the notes below; the job is `allow_failure: true`,
+   and the `.deb` is always reachable through the generic registry and the
+   release page regardless.
 5. `release` — creates the GitLab release, generating asset links from whatever
    was actually built rather than from hard-coded filenames.
+
+#### The Debian registry, specifically
+
+Three things about it are easy to get wrong, and all three return `404` rather
+than something that points at the cause. The first tagged pipeline hit all
+three at once:
+
+- **The upload endpoint does not take a `JOB-TOKEN` header.** It wants basic
+  auth with the literal username `gitlab-ci-token` and `$CI_JOB_TOKEN` as the
+  password. The header form works only for the *distributions* API, which is
+  why the job uses both styles a few lines apart.
+- **A distribution has to exist before anything can be uploaded into it.** The
+  job creates `$DEB_CODENAME` on every run and ignores the error when it is
+  already there.
+- **`distribution` and `component` must be given as query parameters** when
+  uploading a bare `.deb`. Normally that metadata rides along in a `.changes`
+  file, but `build-deb.sh` builds binary-only and deletes it.
+
+Also worth knowing: the registry is behind a feature flag an administrator has
+to enable, GitLab labels it an Experiment that "isn't ready for production use"
+with known security vulnerabilities, and it is disabled outright in FIPS mode —
+in which case these endpoints 404 no matter how the request is formed. That is
+why the job may fail without blocking a release.
 
 ### 4. Afterwards
 
