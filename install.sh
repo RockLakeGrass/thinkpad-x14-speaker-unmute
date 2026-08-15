@@ -128,9 +128,18 @@ fi
 # --------------------------------------------------------------------------
 # Distribution detection and dependencies
 # --------------------------------------------------------------------------
-. /etc/os-release 2>/dev/null || die "cannot read /etc/os-release"
-FAMILY="${ID_LIKE:-$ID}"
-note "distribution: ${PRETTY_NAME:-$ID}"
+# /etc/os-release is sourced in a subshell rather than into this one. It sets
+# VERSION to the distribution's version ("26.04 LTS (Resolute Raccoon)" on
+# Ubuntu), which would overwrite this script's own VERSION and hand DKMS a
+# package version that does not exist. Every distribution defines VERSION, so
+# sourcing it directly is broken everywhere, not just here.
+[ -r /etc/os-release ] || die "cannot read /etc/os-release"
+OS_ID=$(. /etc/os-release && printf '%s' "${ID:-}")
+OS_ID_LIKE=$(. /etc/os-release && printf '%s' "${ID_LIKE:-}")
+OS_PRETTY=$(. /etc/os-release && printf '%s' "${PRETTY_NAME:-}")
+
+FAMILY="${OS_ID_LIKE:-$OS_ID}"
+note "distribution: ${OS_PRETTY:-$OS_ID}"
 
 KVER=$(uname -r)
 
@@ -140,7 +149,7 @@ install_deps() {
 
     [ "$want_dkms" -eq 1 ] && extra=(dkms)
 
-    case " $FAMILY $ID " in
+    case " $FAMILY $OS_ID " in
         *" debian "*|*" ubuntu "*)
             note "installing dependencies with apt"
             apt-get update -qq
@@ -151,7 +160,7 @@ install_deps() {
             local dnf=dnf
             command -v dnf >/dev/null || dnf=yum
             # dkms lives in EPEL on RHEL-family distributions.
-            if [ "$want_dkms" -eq 1 ] && ! command -v dkms >/dev/null && [ "$ID" != "fedora" ]; then
+            if [ "$want_dkms" -eq 1 ] && ! command -v dkms >/dev/null && [ "$OS_ID" != "fedora" ]; then
                 "$dnf" install -y epel-release || \
                     warn "could not install epel-release; dkms may be unavailable"
             fi
@@ -166,7 +175,7 @@ install_deps() {
             zypper --non-interactive install -y gcc make kernel-devel "${extra[@]}"
             ;;
         *)
-            warn "unrecognised distribution '${ID}', skipping dependency installation"
+            warn "unrecognised distribution '${OS_ID}', skipping dependency installation"
             warn "you need: gcc, make, and kernel headers for ${KVER}"
             [ "$want_dkms" -eq 1 ] && warn "and dkms"
             ;;
