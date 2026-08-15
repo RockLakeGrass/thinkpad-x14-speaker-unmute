@@ -1,49 +1,55 @@
 # thinkpad-x14g1-speaker-unmute
 
-Lenovo ThinkPad X14 Gen 1 在 Linux 下内置扬声器无声的修复:一个极小的内核模块,在
-开机和唤醒时清除 EC 里的功放硬静音位。
+A small kernel module that fixes silent built-in speakers on the Lenovo ThinkPad
+X14 Gen 1 under Linux, by clearing the EC's speaker-amplifier hard-mute bit at
+boot and after every resume.
 
-与常见的 `ec_sys` + systemd 脚本方案不同,本模块**不依赖 debugfs**,因此可以在
-RHEL / Fedora / Rocky / AlmaLinux 这类没有 `CONFIG_ACPI_EC_DEBUGFS` 的发行版上工作,
-并且兼容 Secure Boot(签名后)。
+Unlike the common `ec_sys` + systemd-script workaround, this module does **not**
+depend on debugfs. That makes it work on RHEL / Fedora / Rocky / AlmaLinux —
+which do not ship `CONFIG_ACPI_EC_DEBUGFS` — and it stays compatible with Secure
+Boot once signed.
 
-## 问题
+## The problem
 
-冷启动后内置扬声器完全无声,但:
+After a cold boot the built-in speakers are completely silent, even though:
 
-- Realtek ALC257 codec 正常识别
-- ALSA / PipeWire 显示扬声器可用且未静音
-- 耳机、蓝牙、USB 音频一切正常
-- 睡眠唤醒一次之后,扬声器就好了
+- the Realtek ALC257 codec is detected;
+- ALSA and PipeWire show the speakers as available and unmuted;
+- headphones, Bluetooth and USB audio all work normally;
+- a single suspend/resume cycle makes the speakers start working.
 
-根因是 EC 带着功放硬静音位启动:
+The cause is an EC speaker-amplifier hard-mute bit that survives a cold boot:
 
 ```
 EC[0x3b] bit0 = 1
 ```
 
-这一位处于音频通路的最末端,在 HDA codec 之后。所以 Linux 看到的是一条配置完好的
-音频链路,而链路尽头的功放是硬静音的。这一位**在固件里没有名字**,没有任何 ACPI
-方法引用它,所以操作系统从来不会去清它。固件只在 S3 唤醒时清一次 —— 这就是"睡一次
-就有声"的原因。
+This bit sits at the very end of the audio path, after the HDA codec. Linux
+therefore sees a perfectly configured audio chain whose final amplifier happens
+to be hard-muted. The bit is **unnamed in the firmware** — no ACPI method
+references it — so no operating system ever clears it. Firmware only clears it
+on resume from S3, which is why suspending once fixes the sound.
 
-完整分析见 [`docs/FINDINGS.md`](docs/FINDINGS.md)。
+Full analysis in [`docs/FINDINGS.md`](docs/FINDINGS.md).
 
-## 适用范围
+## Supported hardware
 
 | | |
 |---|---|
-| 机型 | Lenovo ThinkPad X14 Gen 1 |
-| 已验证 BIOS | `R39ET27W (1.09)` |
-| 已验证机器 | `21XMA000CD`(社区另有 `21XM0006CD` / BIOS 1.07 报告相同症状) |
+| Model | Lenovo ThinkPad X14 Gen 1 |
+| Verified BIOS | `R39ET27W (1.09)` |
+| Verified machine | `21XMA000CD` (community reports match on `21XM0006CD` / BIOS 1.07) |
 
-模块内置 DMI 白名单(`LENOVO` + `ThinkPad X14 Gen 1`),**在其他机型上会拒绝加载**。
+The module carries a DMI allowlist (`LENOVO` + `ThinkPad X14 Gen 1`) and
+**refuses to load on anything else**.
 
-> **不要在其他机型上盲目使用。** EC 寄存器布局是机型和固件版本相关的,同一个偏移在
-> 别的机器上可能是风扇转速、充电阈值或者别的什么。想适配其他机型,先按
-> [`docs/FINDINGS.md`](docs/FINDINGS.md) 的方法自己做差分定位。
+> **Do not use this blindly on other models.** EC register layouts are specific
+> to a model and firmware version. The same offset on a different machine could
+> be a fan speed, a charge threshold, or anything else. To adapt this to another
+> model, do your own differential analysis first — the method is documented in
+> [`docs/FINDINGS.md`](docs/FINDINGS.md).
 
-## 安装
+## Installation
 
 ### Debian / Ubuntu
 
@@ -55,89 +61,95 @@ sudo ./install.sh
 ### RHEL / Fedora / Rocky / AlmaLinux
 
 ```bash
-# dkms 在 EPEL 中(RHEL 系需先启用 EPEL)
-sudo dnf install epel-release          # RHEL / Rocky / Alma,Fedora 跳过
+# dkms lives in EPEL on RHEL-family distributions
+sudo dnf install epel-release          # skip on Fedora
 sudo dnf install dkms gcc make kernel-devel-$(uname -r)
 sudo ./install.sh
 ```
 
 ### Secure Boot
 
-Secure Boot 开启时,树外模块必须签名。DKMS 会自动用它自己的 MOK 密钥签名,你只需
-把公钥录入一次:
+With Secure Boot enabled, out-of-tree modules must be signed. DKMS signs the
+module with its own MOK automatically; you only need to enrol the public key
+once:
 
 ```bash
 sudo mokutil --import /var/lib/dkms/mok.pub
-# 设置一个临时密码,重启,在蓝色 MokManager 界面选 Enroll MOK,输入该密码
+# choose a one-time password, reboot, then pick "Enroll MOK" in the blue
+# MokManager screen and enter that password
 ```
 
-Ubuntu 上密钥路径通常是 `/var/lib/shim-signed/mok/MOK.der`。`install.sh` 会检测
-Secure Boot 状态并提示对应路径。
+On Ubuntu the key is usually at `/var/lib/shim-signed/mok/MOK.der`. `install.sh`
+detects the Secure Boot state and points at the right path.
 
-### 不用 DKMS
+### Without DKMS
 
 ```bash
 sudo ./install.sh --no-dkms
 ```
 
-只为当前内核编译安装一次。内核升级后需要重新运行。
+Builds and installs for the running kernel only. You must re-run it after every
+kernel upgrade.
 
-## 验证
+## Verifying
 
 ```bash
 sudo dmesg | grep x14g1
 ```
 
-正常输出:
+Expected output:
 
 ```
 x14g1_speaker_unmute: boot: EC[0x3b] 0x19 -> 0x18, speaker amplifier unmuted
 ```
 
-如果这一位本来就是清的(比如刚从睡眠唤醒过),会看到:
+If the bit was already clear — for example right after a resume — you get:
 
 ```
 x14g1_speaker_unmute: boot: EC[0x3b]=0x18, bit0 already clear
 ```
 
-端到端自测(会让扬声器临时静音几秒,可逆;需要 `ec_sys`,所以只能在 Debian 系跑):
+An end-to-end self-test is included. It mutes the speakers for a few seconds and
+restores them afterwards, and needs `ec_sys`, so it only runs on distributions
+that ship it:
 
 ```bash
 sudo ./tools/verify.sh
 ```
 
-## 模块参数
+## Module parameters
 
-| 参数 | 默认 | 说明 |
+| Parameter | Default | Description |
 |---|---|---|
-| `force` | `false` | 跳过 DMI 白名单。**仅在你已确认偏移正确时使用** |
-| `ec_offset` | `0x3b` | 硬静音位所在的 EC RAM 偏移 |
-| `ec_bit` | `0` | 该字节内的位号,0–7 |
+| `force` | `false` | Skip the DMI allowlist. **Only use this once you have confirmed the offset yourself.** |
+| `ec_offset` | `0x3b` | EC RAM offset of the hard-mute byte |
+| `ec_bit` | `0` | Bit index within that byte, 0-7 |
 
 ```bash
 sudo modprobe x14g1_speaker_unmute force=1 ec_offset=0x3b ec_bit=0
 ```
 
-持久化写进 `/etc/modprobe.d/x14g1-speaker-unmute.conf`:
+To persist, write `/etc/modprobe.d/x14g1-speaker-unmute.conf`:
 
 ```
 options x14g1_speaker_unmute ec_offset=0x3b ec_bit=0
 ```
 
-## 卸载
+## Uninstalling
 
 ```bash
 sudo ./uninstall.sh
 ```
 
-## 工作原理
+## How it works
 
-模块注册一个 platform driver 加 platform device,在两个时机调用同一段逻辑:
+The module registers a platform driver plus a platform device and runs the same
+routine at two points:
 
-- `.probe` —— 模块加载时(开机)
-- `.resume` / `.thaw` / `.restore` —— S3 唤醒和休眠恢复
+- `.probe` — module load, i.e. boot
+- `.resume` / `.thaw` / `.restore` — resume from S3 and from hibernation
 
-逻辑本身是读-改-写,只动目标位:
+The routine is a read-modify-write that touches only the target bit:
 
 ```c
 ec_read(0x3b, &val);
@@ -145,76 +157,86 @@ if (val & BIT(0))
         ec_write(0x3b, val & ~BIT(0));
 ```
 
-必须保留其他位 —— 字节 `0x3b` 里还住着 `KBLT`(键盘背光)、`HUBS`(USB 端口供电)
-等活跃标志。
+Preserving the other bits matters: byte `0x3b` also holds `KBLT` (keyboard
+backlight), `HUBS` (USB port power) and other live flags.
 
-`ec_read` / `ec_write` 是内核 ACPI EC 驱动导出的接口(`EXPORT_SYMBOL`),每次访问都
-持有 EC 驱动的互斥锁,因此与 `thinkpad_acpi`、电池、温控、ACPI `_Qxx` 事件处理等所有
-内核 EC 用户串行化。
+`ec_read` and `ec_write` are exported by the kernel's ACPI EC driver
+(`EXPORT_SYMBOL`). Each access takes that driver's mutex, so the writes are
+serialised against every other in-kernel EC user — `thinkpad_acpi`, the battery
+and thermal drivers, ACPI `_Qxx` event handlers.
 
-模块带 DMI modalias,udev 冷插拔会自动加载;`install.sh` 另外写一条
-`/etc/modules-load.d/` 兜底。
+The module ships a DMI modalias, so udev coldplug loads it automatically;
+`install.sh` also drops a `/etc/modules-load.d/` entry as a fallback.
 
-## 为什么不用 `ec_sys`
+## Why not `ec_sys`
 
-`ec_sys` 方案在 Debian 系工作良好,但在 RHEL 系有两道墙:
+The `ec_sys` approach works fine on Debian-family distributions but hits two
+walls on RHEL-family ones:
 
-1. **模块不存在。** Fedora 和 RHEL 都没有启用 `CONFIG_ACPI_EC_DEBUGFS`
+1. **The module does not exist.** Neither Fedora nor RHEL enables
+   `CONFIG_ACPI_EC_DEBUGFS`
    ([Red Hat Bugzilla #1943318](https://bugzilla.redhat.com/show_bug.cgi?id=1943318)
-   长期挂着;Debian 则[明确启用了](https://salsa.debian.org/kernel-team/linux/-/merge_requests/1182/commits))。
-2. **即便有也写不了。** Secure Boot 会让内核进入 `integrity` lockdown,
-   `LOCKDOWN_DEBUGFS` 直接拒绝对 `/sys/kernel/debug/ec/ec0/io` 的写入,报
-   `debugfs access is restricted; see man kernel_lockdown.7`。
+   has been open for years; Debian
+   [explicitly enabled it](https://salsa.debian.org/kernel-team/linux/-/merge_requests/1182/commits)).
+2. **Even if it did, you could not write through it.** Secure Boot puts the
+   kernel into `integrity` lockdown, where `LOCKDOWN_DEBUGFS` rejects writes to
+   `/sys/kernel/debug/ec/ec0/io` with
+   `debugfs access is restricted; see man kernel_lockdown.7`.
 
-而 [`drivers/acpi/ec_sys.c`](https://github.com/torvalds/linux/blob/master/drivers/acpi/ec_sys.c)
-本身只是 `ec_read` / `ec_write` 的一层 debugfs 包装。所以本模块执行的是**和 `ec_sys`
-方案完全相同的内核调用**,只是去掉了中间那层不必要的、且在 RHEL 上走不通的
-debugfs 通道。
+Meanwhile [`drivers/acpi/ec_sys.c`](https://github.com/torvalds/linux/blob/master/drivers/acpi/ec_sys.c)
+is itself nothing more than a debugfs wrapper around `ec_read` / `ec_write`. So
+this module performs **exactly the same kernel calls** as the `ec_sys` approach,
+minus the intermediate debugfs layer that RHEL blocks.
 
-既然 Secure Boot 下无论如何都要签一个树外模块,不如直接签这个,而不是签一个
-`ec_sys` 的复刻然后还要跟 lockdown 搏斗。
+Since Secure Boot requires signing an out-of-tree module either way, it is
+simpler to sign this one than to sign a rebuilt `ec_sys` and then fight lockdown.
 
-## 工具
+## Tools
 
-| 脚本 | 用途 |
+| Script | Purpose |
 |---|---|
-| `tools/dump-acpi.sh` | 导出并反编译本机 ACPI 表 |
-| `tools/ec-read-acpi.sh` | **不依赖 `ec_sys`** 读取 EC 寄存器,走固件的 `\RBEC` 助手。RHEL 上诊断 EC 的唯一现成通道(需 `acpi_call`) |
-| `tools/verify.sh` | 端到端验证模块行为 |
+| `tools/dump-acpi.sh` | Dump and disassemble the machine's own ACPI tables |
+| `tools/ec-read-acpi.sh` | Read EC registers **without `ec_sys`**, through the firmware's `\RBEC` helper. The only ready-made way to inspect the EC on RHEL (still needs `acpi_call`). |
+| `tools/verify.sh` | End-to-end test of the module's behaviour |
 
-## 项目结构
+## Repository layout
 
 ```
-x14g1_speaker_unmute.c    内核模块
-Makefile                  树外构建
-dkms.conf                 DKMS 打包
-install.sh                安装(DKMS / 直接编译,含 Secure Boot 引导)
-uninstall.sh              卸载
-docs/FINDINGS.md          完整调查记录,含被证伪的假设和方案对比
-docs/acpi-interface-map.md  固件 ACPI 音频与 EC 接口测绘
-tools/                    诊断与验证脚本
+x14g1_speaker_unmute.c        the kernel module
+Makefile                      out-of-tree build
+dkms.conf                     DKMS packaging
+install.sh                    install via DKMS or direct build, with Secure Boot guidance
+uninstall.sh                  removal
+docs/FINDINGS.md              full investigation record, including refuted hypotheses
+docs/acpi-interface-map.md    map of the firmware's ACPI audio and EC interfaces
+tools/                        diagnostic and verification scripts
 ```
 
-## 上游状态
+## Upstream status
 
-截至 2026 年 8 月,未找到针对此问题的上游补丁,已知修复均在树外。合适的上游形态是
-`drivers/platform/x86/thinkpad_acpi.c` 里的一条 DMI quirk —— 该驱动本来就在用
-`ec_read` / `ec_write` 操作 `0x2F` / `0x30` 等 EC 字节,再加一位是自然扩展。
+As of August 2026 there is no upstream fix for this; every known fix is
+out-of-tree. The natural upstream form is a DMI quirk in
+`drivers/platform/x86/thinkpad_acpi.c` — that driver already uses `ec_read` /
+`ec_write` against EC bytes `0x2F` and `0x30`, so one more bit is a natural
+extension.
 
-检索方式和提交去向见 [`docs/FINDINGS.md` 第 7 节](docs/FINDINGS.md)。
+Search queries and submission target are documented in
+[`docs/FINDINGS.md`, section 7](docs/FINDINGS.md).
 
-## 风险说明
+## Risk
 
-本模块向 EC 写入一个比特。EC 是管电源、散热、电池的微控制器,乱写可能导致需要
-断电拔电池才能恢复的状态。本项目所写的这一位:
+This module writes one bit to the Embedded Controller. The EC governs power,
+thermals and charging; writing to it carelessly can put a machine into a state
+that needs a full power cycle to recover from. For this particular bit:
 
-- 位置由多重独立证据交叉验证(见 [`docs/FINDINGS.md`](docs/FINDINGS.md) 第 3 节)
-- 效果可逆,置位/清位可实时切换声音
-- 有 DMI 白名单保护,不会误伤其他机型
-- 写入时保留同字节其他位
+- its location is backed by several independent lines of evidence
+  ([`docs/FINDINGS.md`](docs/FINDINGS.md), section 3);
+- the effect is reversible — setting and clearing it toggles sound in real time;
+- a DMI allowlist prevents it from touching other models;
+- the write preserves every other bit in the byte.
 
-即便如此,**请只在 ThinkPad X14 Gen 1 上使用**。
+Even so, **only use this on a ThinkPad X14 Gen 1**.
 
-## 许可
+## License
 
-GPL-2.0-or-later。见 [`LICENSE`](LICENSE)。
+GPL-2.0-or-later. See [`LICENSE`](LICENSE).

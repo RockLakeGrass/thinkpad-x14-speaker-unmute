@@ -1,4 +1,4 @@
-# 内核模块构建产物
+# Kernel module build artefacts
 *.o
 *.ko
 *.mod
@@ -12,5 +12,5 @@ modules.order
 Module.symvers
 .module-common.o
 
-# 工具输出
+# Tool output
 acpi-dump/

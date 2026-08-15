@@ -1,17 +1,18 @@
-# 固件 ACPI 接口测绘
+# Firmware ACPI interface map
 
-ThinkPad X14 Gen 1 / BIOS `R39ET27W (1.09)`。行号对应
-`sudo ./tools/dump-acpi.sh` 反编译出的 `DSDT.dsl`。
+ThinkPad X14 Gen 1 / BIOS `R39ET27W (1.09)`. Line numbers refer to the `DSDT.dsl`
+produced by `sudo ./tools/dump-acpi.sh`.
 
-## SMI 网关
+## The SMI gateway
 
-固件把大量功能封装成 SMI 调用,统一入口在根作用域:
+The firmware wraps a large amount of functionality behind SMI calls, all going
+through a single root-scope entry point:
 
 ```asl
 OperationRegion (SMI0, SystemIO, 0xB2, One)       // DSDT.dsl:37052
 Field (SMI0, ByteAcc, NoLock, Preserve) { APMC, 8 }
 
-Field (MNVS, AnyAcc, NoLock, Preserve)            // 参数块
+Field (MNVS, AnyAcc, NoLock, Preserve)            // parameter block
 {
     Offset (0xFC0),
     CMD, 8, ERR, 32, PAR0, 32, PAR1, 32, PAR2, 32, PAR3, 32
@@ -22,7 +23,7 @@ Method (SMI, 5, Serialized)                       // DSDT.dsl:37070
     Acquire (MSMI, 0xFFFF)
     CMD = Arg0;  ERR = One
     PAR0 = Arg1; PAR1 = Arg2; PAR2 = Arg3; PAR3 = Arg4
-    APMC = 0xF5                                   // 触发 SMI
+    APMC = 0xF5                                   // raise the SMI
     While ((ERR == One)) { Sleep (One); APMC = 0xF5 }
     Local0 = PAR0
     Release (MSMI)
@@ -30,10 +31,11 @@ Method (SMI, 5, Serialized)                       // DSDT.dsl:37070
 }
 ```
 
-`While (ERR == One)` 理论上无界,由 ACPICA 的 `AE_AML_LOOP_TIMEOUT`(默认 30 秒)
-兜底。实测所有调用都在 20ms 内返回。
+`While (ERR == One)` is unbounded in principle, backstopped by ACPICA's
+`AE_AML_LOOP_TIMEOUT` (30 seconds by default). In practice every call measured
+returned within 20 ms.
 
-## EC 读写助手(功能组 0)
+## EC accessors (function group 0)
 
 ```asl
 Method (RBEC, 1) { Return (SMI (Zero, 0x03, Arg0, Zero, Zero)) }   // DSDT.dsl:37106
@@ -41,50 +43,53 @@ Method (WBEC, 2) {         SMI (Zero, 0x04, Arg0, Arg1, Zero)  }   // DSDT.dsl:3
 Method (MBEC, 3) {         SMI (Zero, 0x05, Arg0, Arg1, Arg2)  }   // DSDT.dsl:37116
 ```
 
-| 方法 | 语义 |
+| Method | Semantics |
 |---|---|
-| `\RBEC(off)` | 返回 `EC[off]` |
+| `\RBEC(off)` | returns `EC[off]` |
 | `\WBEC(off, val)` | `EC[off] = val` |
-| `\MBEC(off, and, or)` | `EC[off] = (EC[off] & and) \| or`,在 SMM 内原子完成 |
+| `\MBEC(off, and, or)` | `EC[off] = (EC[off] & and) \| or`, atomic inside SMM |
 
-**实测均可用**(功能组 0 在 OS 运行期已实现):
+**All verified working** — function group 0 is implemented at OS runtime:
 
 ```
-\RBEC 0x03  -> 0x44    ec_sys 读数 0x44   [16 ms]
-\RBEC 0x30  -> 0x0     ec_sys 读数 0x00   [14 ms]
-\RBEC 0x3A  -> 0x20    ec_sys 读数 0x20   [13 ms]
-\RBEC 0x3B  -> 0x18    ec_sys 读数 0x18   [12 ms]
+\RBEC 0x03  -> 0x44    ec_sys reads 0x44   [16 ms]
+\RBEC 0x30  -> 0x0     ec_sys reads 0x00   [14 ms]
+\RBEC 0x3A  -> 0x20    ec_sys reads 0x20   [13 ms]
+\RBEC 0x3B  -> 0x18    ec_sys reads 0x18   [12 ms]
 
-\MBEC 0x3B 0xFF 0x01   EC[0x3b] 0x18 -> 0x19   [13 ms]   全量 EC diff 仅此一字节
-\MBEC 0x3B 0xFE 0x00   EC[0x3b] 0x19 -> 0x18   [18 ms]   全量 EC diff 仅此一字节
+\MBEC 0x3B 0xFF 0x01   EC[0x3b] 0x18 -> 0x19   [13 ms]   full EC diff: this byte only
+\MBEC 0x3B 0xFE 0x00   EC[0x3b] 0x19 -> 0x18   [18 ms]   full EC diff: this byte only
 ```
 
-`\RBEC` 的实用价值:在没有 `CONFIG_ACPI_EC_DEBUGFS` 的发行版上读 EC。见
-`tools/ec-read-acpi.sh`。
+Practical value of `\RBEC`: reading EC registers on distributions built without
+`CONFIG_ACPI_EC_DEBUGFS`. See `tools/ec-read-acpi.sh`.
 
-### `H8DR`:为什么这组助手在 Linux 下是死代码
+### `H8DR`: why these accessors are dead code under Linux
 
 ```asl
 Name (H8DR, Zero)                                 // DSDT.dsl:37043
 
 Device (EC) {                                     // DSDT.dsl:20530
     Method (_REG, 2) {
-        If ((Arg0 == 0x03)) { H8DR = Arg1 }       // EmbeddedControl region handler 就绪
+        If ((Arg0 == 0x03)) { H8DR = Arg1 }       // EmbeddedControl handler ready
     }
 ```
 
-OS 一旦安装 EC 操作区域处理器,`H8DR` 变成 1。固件所有 `MBEC` / `WBEC` 调用点都在
-`If (H8DR)` 的 `Else` 分支里,例如:
+`H8DR` becomes 1 as soon as the OS installs an EC operation-region handler. Every
+`MBEC` and `WBEC` call site in the firmware sits in the `Else` branch of an
+`If (H8DR)`, for example:
 
 ```asl
 If (H8DR) { HUBS = One }                          // DSDT.dsl:21268
 Else      { MBEC (0x3B, 0xFF, 0x10) }
 ```
 
-Windows 和 Linux 都会安装该处理器,所以两者下 `H8DR` 都是 1,固件自己**永远不走**
-这组 SMI 助手。它们是给不支持 EC 操作区域的老式 OS 的向后兼容路径。
+Both Windows and Linux install that handler, so `H8DR` is 1 under either, and the
+firmware itself **never** uses these SMI accessors. They exist as a
+backward-compatibility path for operating systems lacking EC operation-region
+support.
 
-## 音频接口(功能组 0x14 / 子功能 0x07)
+## Audio interface (function group 0x14 / subfunction 0x07)
 
 ```asl
 Method (AUDC, 2) { Return (SMI (0x14, 0x07, Arg0, Arg1, Zero)) }   // DSDT.dsl:37386
@@ -100,30 +105,31 @@ Scope (HKEY) {                                                     // DSDT.dsl:5
 }
 ```
 
-这三个方法在固件内部**零调用者**,是纯粹面向 OS 驱动的接口。实测测绘结果:
+These three have **no callers inside the firmware** — they are a pure
+OS-driver-facing API. Measured behaviour:
 
-| 方法 | 底层 | 实际操作 | 实测证据 |
+| Method | Underlying | Effect | Evidence |
 |---|---|---|---|
-| `GSMS(_)` | `AUDC(0,0)` | 读 `EC[0x30] bit6 = HMUT` | 静音时返回 `0x101`,否则 `0x100` |
-| `SSMS(x)` | `AUDC(1,x)` | 写 `EC[0x30] bit6 = HMUT` | `SSMS 1` → `EC[0x30]` `0x00`→`0x40` |
-| `SHDA(x)` | `AUDC(2,x)` | 写 `EC[0x03] bit5-6 = HAUM` | `AUDC 2 1` → HAUM `2`→`1` |
-| — | `AUDC(2,3)` | 非法 | 返回 `0x80000000` |
+| `GSMS(_)` | `AUDC(0,0)` | reads `EC[0x30] bit6 = HMUT` | returns `0x101` when muted, `0x100` otherwise |
+| `SSMS(x)` | `AUDC(1,x)` | writes `EC[0x30] bit6 = HMUT` | `SSMS 1` → `EC[0x30]` `0x00`→`0x40` |
+| `SHDA(x)` | `AUDC(2,x)` | writes `EC[0x03] bit5-6 = HAUM` | `AUDC 2 1` → HAUM `2`→`1` |
+| — | `AUDC(2,3)` | invalid | returns `0x80000000` |
 
-`HMUT` 是控制台软静音(Fn+F1),`HAUM` 是 HD Audio 模式。`thinkpad_acpi` 已经在用
-这两个寄存器(`TP_EC_AUDIO = 0x30`、`SAUM` 方法)。
+`HMUT` is the console soft mute (Fn+F1); `HAUM` is the HD Audio mode.
+`thinkpad_acpi` already drives both (`TP_EC_AUDIO = 0x30`, the `SAUM` method).
 
-**这套接口不碰功放硬静音位 `EC[0x3b] bit0`** —— 硬静音位置位后调用 `SSMS 0`,
-全量 256 字节 EC 零变化。
+**This interface does not touch the amplifier hard-mute bit `EC[0x3b] bit0`** —
+with that bit set, calling `SSMS 0` produced zero change across all 256 EC bytes.
 
-## 其他 SMI 功能组
+## Other SMI function groups
 
-同一批封装(`DSDT.dsl:37386` 起)还有:
+The same block of wrappers (from `DSDT.dsl:37386`) also contains:
 
-| 方法 | SMI | 用途(按命名推测) |
+| Method | SMI | Purpose (inferred from the name) |
 |---|---|---|
-| `SYBC` | `0x14 / 0x08` | System battery control |
-| `KBLS` | `0x14 / 0x09` | Keyboard backlight |
-| `SSTI` / `SSTH` | `0x14 / 0x0A`,`0x0B` | 温度阈值 |
+| `SYBC` | `0x14 / 0x08` | system battery control |
+| `KBLS` | `0x14 / 0x09` | keyboard backlight |
+| `SSTI` / `SSTH` | `0x14 / 0x0A`, `0x0B` | temperature thresholds |
 | `UBIS` | `0x15 / 0x00` | USB |
 | `DIEH` | `0x16 / 0x00` | — |
 | `OUTP` | `0x17` | — |
@@ -131,21 +137,21 @@ Scope (HKEY) {                                                     // DSDT.dsl:5
 | `SPMS` | `0x19` | — |
 | `LVSS` | `0x1A` | — |
 
-均未测试。
+None were tested.
 
-## EC 字段布局
+## EC field layout
 
-见 [`FINDINGS.md` 第 3 节](FINDINGS.md)。要点:
+See [`FINDINGS.md`, section 3](FINDINGS.md). Summary:
 
-| 偏移 | 位 | 名称 | 含义 |
+| Offset | Bits | Name | Meaning |
 |---|---|---|---|
-| `0x03` | 5–6 | `HAUM` | HD Audio 模式(0–2) |
-| `0x2F` | — | `HFSP` | 风扇状态 |
-| `0x30` | 6 | `HMUT` | 控制台软静音 |
+| `0x03` | 5-6 | `HAUM` | HD Audio mode (0-2) |
+| `0x2F` | — | `HFSP` | fan status |
+| `0x30` | 6 | `HMUT` | console soft mute |
 | `0x31` | 6 | `VPON` | — |
-| `0x38` | 0–7 | `HB0S`/`HB0A` | 电池 0 电量 / 存在 |
-| `0x3a` | 0 | `HCMU` | 唤醒时被 `OWAK` 清零 |
-| **`0x3b`** | **0** | **(匿名)** | **功放硬静音 ← 本项目目标** |
-| `0x3b` | 1 | `KBLT` | 键盘背光 |
-| `0x3b` | 4 | `HUBS` | USB 端口供电 |
-| `0x84`/`0x85` | — | — | 风扇转速(低/高字节) |
+| `0x38` | 0-7 | `HB0S`/`HB0A` | battery 0 charge / present |
+| `0x3a` | 0 | `HCMU` | cleared by `OWAK` on resume |
+| **`0x3b`** | **0** | **(unnamed)** | **amplifier hard mute — this project's target** |
+| `0x3b` | 1 | `KBLT` | keyboard backlight |
+| `0x3b` | 4 | `HUBS` | USB port power |
+| `0x84`/`0x85` | — | — | fan speed (low/high byte) |

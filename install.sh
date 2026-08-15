@@ -1,6 +1,8 @@
 #!/bin/bash
-# 安装 x14g1-speaker-unmute 内核模块。
-# 默认走 DKMS(内核升级后自动重编);加 --no-dkms 则只为当前内核编译安装一次。
+# Install the x14g1-speaker-unmute kernel module.
+#
+# Uses DKMS by default so the module is rebuilt automatically on kernel upgrades.
+# Pass --no-dkms to build and install once for the running kernel only.
 set -euo pipefail
 
 PKG=x14g1-speaker-unmute
@@ -12,88 +14,93 @@ USE_DKMS=1
 
 [ "${1:-}" = "--no-dkms" ] && USE_DKMS=0
 
-die() { echo "错误: $*" >&2; exit 1; }
+die()  { echo "error: $*" >&2; exit 1; }
 note() { echo "==> $*"; }
 
-[ "$(id -u)" -eq 0 ] || die "需要 root 权限,请用 sudo 运行"
+[ "$(id -u)" -eq 0 ] || die "root privileges required, run with sudo"
 
-# ---------- 1. 机型检查 ----------
+# ---------- 1. Model check ----------
 VENDOR=$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null || echo "")
 PRODVER=$(cat /sys/class/dmi/id/product_version 2>/dev/null || echo "")
-note "机型: ${VENDOR} / ${PRODVER}"
+note "detected: ${VENDOR} / ${PRODVER}"
 if [ "$VENDOR" != "LENOVO" ] || [ "$PRODVER" != "ThinkPad X14 Gen 1" ]; then
-    echo "警告: DMI 与白名单不符。模块仍会安装,但加载时会自行拒绝。" >&2
-    echo "      如确认要在此机型上使用,加载时传 force=1,并先确认 EC 偏移正确。" >&2
+    echo "warning: DMI does not match the allowlist. The module will still be" >&2
+    echo "         installed, but it will refuse to load on this machine." >&2
+    echo "         To override, load it with force=1 - but confirm the EC offset" >&2
+    echo "         is correct for your model first." >&2
 fi
 
-# ---------- 2. 构建依赖 ----------
+# ---------- 2. Build dependencies ----------
 KVER=$(uname -r)
-[ -d "/lib/modules/${KVER}/build" ] || die "找不到 /lib/modules/${KVER}/build,请先安装内核头文件:
+[ -d "/lib/modules/${KVER}/build" ] || die "/lib/modules/${KVER}/build not found; install kernel headers first:
   Debian/Ubuntu : apt install linux-headers-\$(uname -r) build-essential
   RHEL/Fedora   : dnf install kernel-devel-\$(uname -r) gcc make"
-command -v make >/dev/null || die "缺少 make"
+command -v make >/dev/null || die "make not found"
 
-# ---------- 3. 安装 ----------
+# ---------- 3. Install ----------
 if [ "$USE_DKMS" -eq 1 ]; then
-    command -v dkms >/dev/null || die "缺少 dkms(RHEL 系在 EPEL 中),或改用: $0 --no-dkms"
+    command -v dkms >/dev/null || die "dkms not found (it lives in EPEL on RHEL-family distributions), or use: $0 --no-dkms"
 
     if dkms status -m "$PKG" -v "$VER" 2>/dev/null | grep -q .; then
-        note "移除已存在的 DKMS 条目"
+        note "removing existing DKMS entry"
         dkms remove -m "$PKG" -v "$VER" --all >/dev/null 2>&1 || true
     fi
 
-    note "安装源码到 $SRC"
+    note "installing sources into $SRC"
     rm -rf "$SRC"; mkdir -p "$SRC"
     install -m 644 "$HERE/${MOD}.c" "$HERE/Makefile" "$HERE/dkms.conf" "$SRC/"
 
-    note "DKMS 构建并安装"
+    note "building and installing via DKMS"
     dkms add -m "$PKG" -v "$VER"
     dkms build -m "$PKG" -v "$VER"
     dkms install -m "$PKG" -v "$VER"
 else
-    note "为当前内核 ${KVER} 直接编译安装"
+    note "building for the running kernel ${KVER}"
     make -C "$HERE" clean >/dev/null
     make -C "$HERE"
     make -C "$HERE" modules_install
 fi
 
-# ---------- 4. 开机自动加载 ----------
-# 模块带 DMI modalias,udev 冷插拔通常会自动加载;这里再补一条兜底。
+# ---------- 4. Load at boot ----------
+# The module carries a DMI modalias, so udev coldplug normally loads it on its
+# own. This is a fallback for setups where that does not happen.
 echo "$MOD" > /etc/modules-load.d/${PKG}.conf
-note "已写入 /etc/modules-load.d/${PKG}.conf"
+note "wrote /etc/modules-load.d/${PKG}.conf"
 
 # ---------- 5. Secure Boot ----------
 if command -v mokutil >/dev/null && mokutil --sb-state 2>/dev/null | grep -qi enabled; then
     echo
-    note "检测到 Secure Boot 已启用"
+    note "Secure Boot is enabled"
     if [ -f /var/lib/dkms/mok.pub ]; then
-        echo "    DKMS 已用 /var/lib/dkms/mok.pub 签名。若尚未录入 MOK,请执行:"
+        echo "    DKMS signed the module with /var/lib/dkms/mok.pub."
+        echo "    If that key is not enrolled yet, run:"
         echo "      sudo mokutil --import /var/lib/dkms/mok.pub"
-        echo "    然后重启,在 MokManager 蓝屏界面选择 Enroll MOK 并输入刚才设置的密码。"
+        echo "    then reboot and choose 'Enroll MOK' in the MokManager screen."
     elif [ -f /var/lib/shim-signed/mok/MOK.der ]; then
-        echo "    检测到 /var/lib/shim-signed/mok/MOK.der。若尚未录入:"
+        echo "    Found /var/lib/shim-signed/mok/MOK.der. If it is not enrolled yet:"
         echo "      sudo mokutil --import /var/lib/shim-signed/mok/MOK.der"
     else
-        echo "    未找到签名密钥。未签名的模块在 Secure Boot 下无法加载。"
-        echo "    可关闭 Secure Boot,或配置 DKMS 模块签名后重新运行本脚本。"
+        echo "    No signing key found. Unsigned modules cannot load under Secure Boot."
+        echo "    Either disable Secure Boot or configure DKMS module signing and"
+        echo "    re-run this script."
     fi
     echo
 fi
 
-# ---------- 6. 加载并验证 ----------
-note "加载模块"
+# ---------- 6. Load and verify ----------
+note "loading the module"
 modprobe -r "$MOD" 2>/dev/null || true
 if modprobe "$MOD"; then
     echo
-    note "内核日志:"
+    note "kernel log:"
     dmesg | grep "$MOD" | tail -3 | sed 's/^/    /'
     echo
-    note "安装完成。"
+    note "installation complete."
 else
     echo
-    echo "模块加载失败。常见原因:" >&2
-    echo "  - Secure Boot 已启用但 MOK 未录入(见上文)" >&2
-    echo "  - DMI 不匹配(非 ThinkPad X14 Gen 1)" >&2
-    echo "  详见: journalctl -k | grep -E '$MOD|Lockdown'" >&2
+    echo "The module failed to load. Common causes:" >&2
+    echo "  - Secure Boot is enabled but the MOK is not enrolled (see above)" >&2
+    echo "  - DMI mismatch (not a ThinkPad X14 Gen 1)" >&2
+    echo "  Details: journalctl -k | grep -E '$MOD|Lockdown'" >&2
     exit 1
 fi
