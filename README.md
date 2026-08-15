@@ -105,8 +105,9 @@ sudo ./install.sh
 
 ### Secure Boot
 
-Out-of-tree modules must be signed. DKMS signs the module with its own key
-automatically; you only need to enrol the public key once:
+With Secure Boot enabled, out-of-tree modules must be signed. DKMS signs the
+module with its own key automatically; you only need to enrol the public key
+once:
 
 ```bash
 sudo mokutil --import /var/lib/dkms/mok.pub
@@ -116,6 +117,9 @@ sudo mokutil --import /var/lib/dkms/mok.pub
 
 On Ubuntu the key is usually `/var/lib/shim-signed/mok/MOK.der`. `install.sh`
 detects the Secure Boot state and points at the right path.
+
+With Secure Boot disabled there is nothing to do, and `dmesg` will carry a
+`module verification failed` line — see [Troubleshooting](#troubleshooting).
 
 ## Check that it worked
 
@@ -148,6 +152,15 @@ After a reboot the speakers revert to being silent.
 `sudo modprobe thinkpad_x14_speaker_unmute` — with Secure Boot on, an unenrolled
 key gives `Key was rejected by service`, and `journalctl -k | grep Lockdown`
 confirms it.
+
+**`dmesg` says `module verification failed: signature and/or required key
+missing`.** Harmless, and expected when Secure Boot is off. The module *is*
+signed — `modinfo thinkpad_x14_speaker_unmute | grep signer` shows the
+signature. What is missing is a key to check it against: MOK keys are loaded
+into the kernel by shim, and shim only does that when Secure Boot is enabled,
+so with it off the kernel has no trusted keys at all. It logs the warning, marks
+itself tainted, and loads the module anyway. Turning Secure Boot on is what
+makes the existing signature count; nothing else needs fixing.
 
 **Still silent, but `dmesg` says "unmuted".** Then the mute is somewhere else:
 check the ALSA mixer (`alsamixer`) and the output device selected in your

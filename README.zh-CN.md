@@ -89,7 +89,7 @@ sudo ./install.sh
 
 ### Secure Boot
 
-树外模块必须签名。DKMS 会用自己的密钥自动签名，你只需要把公钥导入一次：
+开启 Secure Boot 时，树外模块必须签名。DKMS 会用自己的密钥自动签名，你只需要把公钥导入一次：
 
 ```bash
 sudo mokutil --import /var/lib/dkms/mok.pub
@@ -97,6 +97,8 @@ sudo mokutil --import /var/lib/dkms/mok.pub
 ```
 
 Ubuntu 上密钥通常在 `/var/lib/shim-signed/mok/MOK.der`。`install.sh` 会检测 Secure Boot 状态并提示正确的路径。
+
+关闭 Secure Boot 时不需要做任何事，但 `dmesg` 里会出现一行 `module verification failed` —— 见[故障排查](#故障排查)。
 
 ## 确认是否生效
 
@@ -125,6 +127,8 @@ sudo bash install.sh --uninstall                  # 安装脚本
 ## 故障排查
 
 **`dmesg` 里没有 `thinkpad_x14` 相关的行。** 模块没有加载。执行 `sudo modprobe thinkpad_x14_speaker_unmute` 看看 —— 如果开启了 Secure Boot 而密钥没有导入，会提示 `Key was rejected by service`，用 `journalctl -k | grep Lockdown` 可以确认。
+
+**`dmesg` 里出现 `module verification failed: signature and/or required key missing`。** 这是无害的，在 Secure Boot 关闭时属于预期现象。模块**确实**签过名 —— 用 `modinfo thinkpad_x14_speaker_unmute | grep signer` 可以看到签名。缺的是用来验证它的密钥：MOK 密钥由 shim 在启动时加载进内核，而 shim 只在 Secure Boot 开启时才这么做，所以关闭时内核手里一把可信密钥都没有。内核会记录这条警告、给自己打上 taint 标记，然后照常加载模块。开启 Secure Boot 才会让这个已有的签名真正起作用，除此之外不需要修任何东西。
 
 **`dmesg` 显示 "unmuted"，但仍然没声音。** 那静音在别的地方：检查 ALSA 混音器（`alsamixer`）以及桌面声音设置里选择的输出设备。
 
