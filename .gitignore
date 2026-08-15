@@ -1,0 +1,16 @@
+# 内核模块构建产物
+*.o
+*.ko
+*.mod
+*.mod.c
+*.mod.o
+*.symvers
+*.order
+.*.cmd
+.tmp_versions/
+modules.order
+Module.symvers
+.module-common.o
+
+# 工具输出
+acpi-dump/
