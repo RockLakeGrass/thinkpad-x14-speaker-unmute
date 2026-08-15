@@ -18,11 +18,11 @@ name and the `git.rlgspace.com` host are already baked into `README.md`,
 environment, so a fork or a staging instance can be tested without editing the
 script.
 
-COPR is the exception. Its owner is a Fedora Account System name, not the
-GitLab group, so the README carries a separate `FAS-USER` placeholder that must
-be filled in once the COPR project exists. Making the three match would require
-requesting a FAS group, which is not worth the wait for a first release; the
-project can be moved into a group later without breaking the GitLab side.
+COPR is the exception. Its owner is a Fedora Account System name, not the GitLab
+group, so the project lives at `rocklakegrass/thinkpad-x14-speaker-unmute` and
+the README says so. Making the three names match would require requesting a FAS
+group; the project can be moved into one later without breaking the GitLab side,
+at the cost of changing the `dnf copr enable` line users have already run.
 
 ### Runner
 
@@ -69,9 +69,11 @@ downloads, or attach the `.deb` and `.rpm` to a GitHub release as well.
 
 ### COPR
 
-1. Create a project at <https://copr.fedorainfracloud.org>.
-2. Add build targets: `fedora-44-x86_64` and `epel-10-x86_64`. The package is
-   `noarch`, so one architecture per chroot is enough.
+The project is `rocklakegrass/thinkpad-x14-speaker-unmute`. It is already set
+up; this section records the configuration so it can be recreated or audited.
+
+1. Chroots: `fedora-44-x86_64` and `epel-10-x86_64`. The package is `noarch`,
+   so one architecture per chroot is enough.
 
    Fedora is the real target: this is Panther Lake hardware and needs a recent
    kernel. `epel-10` is a courtesy build for RHEL 10 users who have replaced the
@@ -84,14 +86,56 @@ downloads, or attach the `.deb` and `.rpm` to a GitHub release as well.
    These chroots mirror the CI matrix, so a green `build:rpm` predicts a green
    COPR build. When Fedora branches, add the new chroot here and bump the image
    in `.gitlab-ci.yml` together.
-3. Add a package with source type **SCM**:
-   - clone URL: `https://git.rlgspace.com/thinkpad-quirks/thinkpad-x14-speaker-unmute`
-   - committish: the tag you want to build
-   - spec file: `packaging/thinkpad-x14-speaker-unmute.spec`
-   - build method: `rpkg` or `make_srpm`, whichever the project defaults to.
 
-COPR's builders clone that URL anonymously over the public internet, which is
-why the project has to stay public.
+2. Project settings that are not defaults:
+   - **Enable internet access during builds**: on. `.copr/Makefile` installs its
+     own build dependencies and clones this repository.
+   - **Follow Fedora branching**: on.
+
+3. The package, source type **SCM**:
+
+   | Field | Value |
+   |---|---|
+   | Clone URL | `https://git.rlgspace.com/thinkpad-quirks/thinkpad-x14-speaker-unmute.git` |
+   | Committish | *(empty)* |
+   | Subdirectory | *(empty)* |
+   | Spec File | `packaging/thinkpad-x14-speaker-unmute.spec` |
+   | Build method | **`make_srpm`** |
+   | Auto-rebuild | on |
+
+   `make_srpm` is not optional. The spec's `Source0` names a tarball that
+   `packaging/build-rpm.sh` stages at build time rather than one committed to
+   the repository, so `rpkg` would fail looking for a file that is not there.
+   `.copr/Makefile` exists for exactly this.
+
+   Committish stays empty on purpose: the webhook payload carries the pushed
+   ref, and a hard-coded value would pin every manual rebuild to one old tag.
+
+4. The webhook, so releases build themselves.
+
+   COPR normally works out which package a tag belongs to by parsing the tag
+   name, which it expects in the form `PKGNAME-VERSION`. Our tags are `v1.0`, so
+   that inference fails and the package name has to be appended to the webhook
+   URL explicitly — with underscores:
+
+   ```
+   https://copr.fedorainfracloud.org/webhooks/gitlab/<ID>/<UUID>/thinkpad_x14_speaker_unmute/
+   ```
+
+   The base URL, including the numeric project `<ID>` and the secret `<UUID>`,
+   is on the COPR project's **Settings → Integrations** page. The UUID is a
+   credential — anyone holding it can trigger builds — and can be regenerated
+   there if it leaks.
+
+   On the GitLab side, under **Settings → Webhooks**, enable **Tag push events**
+   only and clear **Push events**, which is ticked by default. Otherwise every
+   push to `main` starts a COPR build.
+
+   Push tags one at a time: GitLab does not fire the tag-push hook when a single
+   push carries several new tags.
+
+COPR's builders clone the clone URL anonymously over the public internet, which
+is why the GitLab project has to stay public.
 
 COPR builds the same spec that CI does, so a green `build:rpm` job is a good
 predictor of a green COPR build.
@@ -174,7 +218,9 @@ The pipeline then:
 
 ### 4. Afterwards
 
-- Trigger a COPR rebuild against the new tag.
+- Confirm COPR built the tag. The webhook fires on the tag push, so this should
+  need no action; if nothing appears, check the GitLab webhook's delivery log
+  before rebuilding by hand.
 - Update the AUR `pkgver` and `sha256sums`, regenerate `.SRCINFO`, push.
 - Confirm the installer permalink resolves:
   `https://git.rlgspace.com/thinkpad-quirks/thinkpad-x14-speaker-unmute/-/releases/v1.1/downloads/install.sh`

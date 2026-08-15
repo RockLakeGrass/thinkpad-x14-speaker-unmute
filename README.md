@@ -62,7 +62,7 @@ comes from EPEL (`sudo dnf install epel-release`).
 ### COPR (Fedora)
 
 ```bash
-sudo dnf copr enable FAS-USER/thinkpad-x14-speaker-unmute
+sudo dnf copr enable rocklakegrass/thinkpad-x14-speaker-unmute
 sudo dnf install thinkpad-x14-speaker-unmute
 ```
 
