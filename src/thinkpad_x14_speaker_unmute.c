@@ -182,4 +182,4 @@ module_exit(tpx14_exit);
 MODULE_AUTHOR("Hanming Wang");
 MODULE_DESCRIPTION("Clear the EC speaker-amplifier hard-mute bit on the ThinkPad X14 Gen 1");
 MODULE_LICENSE("GPL");
-MODULE_VERSION("1.0");
+MODULE_VERSION("1.0.1");

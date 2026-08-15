@@ -34,10 +34,10 @@
 
 ```bash
 # Fedora
-sudo dnf install ./thinkpad-x14-speaker-unmute-1.0-1.fc44.noarch.rpm
+sudo dnf install ./thinkpad-x14-speaker-unmute-1.0.1-1.fc44.noarch.rpm
 
 # Debian / Ubuntu
-sudo apt install ./thinkpad-x14-speaker-unmute-dkms_1.0_all.deb
+sudo apt install ./thinkpad-x14-speaker-unmute-dkms_1.0.1_all.deb
 ```
 
 需要 `dkms`。Fedora 的主仓库里就有；RHEL 10 需要从 EPEL 获取（`sudo dnf install epel-release`）。
@@ -56,7 +56,7 @@ sudo dnf install thinkpad-x14-speaker-unmute
 Arch 用户请走这条路 —— 没有 AUR 包。脚本会自动识别 `apt`、`dnf`、`pacman` 或 `zypper`，安装编译依赖，并把模块注册到 DKMS，因此和软件包一样会在内核升级时自动重新编译。
 
 ```bash
-curl -fsSLO https://git.rlgspace.com/thinkpad-quirks/thinkpad-x14-speaker-unmute/-/releases/v1.0/downloads/install.sh
+curl -fsSLO https://git.rlgspace.com/thinkpad-quirks/thinkpad-x14-speaker-unmute/-/releases/v1.0.1/downloads/install.sh
 less install.sh
 sudo bash install.sh
 ```
@@ -64,7 +64,7 @@ sudo bash install.sh
 一行命令的写法也可以，代价是你会运行没读过的代码：
 
 ```bash
-curl -fsSL https://git.rlgspace.com/thinkpad-quirks/thinkpad-x14-speaker-unmute/-/releases/v1.0/downloads/install.sh | sudo bash
+curl -fsSL https://git.rlgspace.com/thinkpad-quirks/thinkpad-x14-speaker-unmute/-/releases/v1.0.1/downloads/install.sh | sudo bash
 ```
 
 | 参数 | 作用 |

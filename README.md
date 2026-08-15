@@ -48,10 +48,10 @@ Grab the `.deb` or `.rpm` from the
 
 ```bash
 # Fedora
-sudo dnf install ./thinkpad-x14-speaker-unmute-1.0-1.fc44.noarch.rpm
+sudo dnf install ./thinkpad-x14-speaker-unmute-1.0.1-1.fc44.noarch.rpm
 
 # Debian / Ubuntu
-sudo apt install ./thinkpad-x14-speaker-unmute-dkms_1.0_all.deb
+sudo apt install ./thinkpad-x14-speaker-unmute-dkms_1.0.1_all.deb
 ```
 
 `dkms` is required. On Fedora it is in the main repositories; on RHEL 10 it
@@ -73,7 +73,7 @@ This is the route for Arch — there is no AUR package. It detects `apt`, `dnf`,
 with DKMS, so it is rebuilt on kernel upgrades just like the packages are.
 
 ```bash
-curl -fsSLO https://git.rlgspace.com/thinkpad-quirks/thinkpad-x14-speaker-unmute/-/releases/v1.0/downloads/install.sh
+curl -fsSLO https://git.rlgspace.com/thinkpad-quirks/thinkpad-x14-speaker-unmute/-/releases/v1.0.1/downloads/install.sh
 less install.sh
 sudo bash install.sh
 ```
@@ -81,7 +81,7 @@ sudo bash install.sh
 The one-liner works too, at the usual cost of running code you have not read:
 
 ```bash
-curl -fsSL https://git.rlgspace.com/thinkpad-quirks/thinkpad-x14-speaker-unmute/-/releases/v1.0/downloads/install.sh | sudo bash
+curl -fsSL https://git.rlgspace.com/thinkpad-quirks/thinkpad-x14-speaker-unmute/-/releases/v1.0.1/downloads/install.sh | sudo bash
 ```
 
 | Flag | Effect |

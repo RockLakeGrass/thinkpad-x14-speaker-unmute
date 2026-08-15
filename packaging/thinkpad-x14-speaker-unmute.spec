@@ -1,7 +1,7 @@
 %global module_name thinkpad_x14_speaker_unmute
 
 Name:           thinkpad-x14-speaker-unmute
-Version:        1.0
+Version:        1.0.1
 Release:        1%{?dist}
 Summary:        Clear the EC speaker-amplifier hard-mute bit on the ThinkPad X14 Gen 1
 
@@ -65,5 +65,11 @@ fi
 %{_prefix}/lib/modules-load.d/%{name}.conf
 
 %changelog
+* Sat Aug 15 2026 Hanming Wang <hanming.wang@rlgspace.com> - 1.0.1-1
+- install.sh: stop /etc/os-release from overwriting the script's own VERSION,
+  which made the DKMS install fail on every distribution
+- Add a Chinese README and credit the original ec_sys fix
+- Drop the unmaintained AUR PKGBUILD; Arch users use install.sh
+
 * Sat Aug 15 2026 Hanming Wang <hanming.wang@rlgspace.com> - 1.0-1
 - Initial release
