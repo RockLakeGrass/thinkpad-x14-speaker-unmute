@@ -4,8 +4,7 @@
 # publishes them to the project package registries, and creates a GitLab
 # release whose asset links give the installer a stable download URL.
 #
-# Requires a Docker executor. No runner tags are set, so this uses whatever
-# shared runners the project has; add `tags:` if you run your own.
+# Requires a Docker executor on amd64; see the `default: tags:` block below.
 #
 # Tag format: v<version>, e.g. v1.0. The pipeline refuses to run if the tag
 # disagrees with PACKAGE_VERSION in dkms.conf.
@@ -23,6 +22,15 @@ workflow:
 variables:
   PKG: thinkpad-x14-speaker-unmute
   MOD: thinkpad_x14_speaker_unmute
+
+# Every job must land on an amd64 runner: the packages are noarch/all, but the
+# .rpm dist tag and the DKMS build environment come from the builder, and an
+# untagged job would be picked up by an arm64 runner.
+default:
+  tags:
+    - linux
+    - docker
+    - amd64
 
 # The tag carries a leading "v" that the package version does not, so every
 # job that needs the version derives it the same way.
@@ -117,12 +125,10 @@ publish:generic:
       - dist/
     expire_in: 1 week
 
-# GitLab's Debian package registry is still marked experimental. On a
-# self-hosted instance it has to be turned on by an administrator (Admin area →
-# Settings → Packages, plus the `debian_packages` feature flag on older
-# versions). This job is allowed to fail so a disabled registry cannot block a
-# release; the .deb is always reachable through the generic registry and the
-# release assets.
+# The Debian package registry is enabled on this instance, but it is still an
+# experimental GitLab feature and an administrator can turn it off again. The
+# job is allowed to fail so that never blocks a release; the .deb is always
+# reachable through the generic registry and the release assets.
 publish:deb-registry:
   stage: publish
   image: debian:12

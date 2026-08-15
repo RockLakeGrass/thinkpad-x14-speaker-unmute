@@ -26,18 +26,28 @@ project can be moved into a group later without breaking the GitLab side.
 
 ### Runner
 
-The pipeline needs a Docker-executor runner that can pull `debian:12`,
-`almalinux:9`, `fedora:41` and `registry.gitlab.com/gitlab-org/release-cli`. No
-`tags:` are set on the jobs, so either the runner must accept untagged jobs, or
-you add matching `tags:` to `.gitlab-ci.yml`.
+Every job carries `tags: [linux, docker, amd64]` through the `default:` block in
+`.gitlab-ci.yml`. That is not cosmetic: untagged jobs on this instance land on
+arm64 runners, and while the packages themselves are `noarch`/`all`, the RPM
+dist tag and the DKMS build environment both come from the builder.
 
-If the instance cannot reach `registry.gitlab.com`, mirror the `release-cli`
-image locally and point the `release` job at the mirror.
+The runner needs to pull `debian:12`, `almalinux:9`, `fedora:41` and
+`registry.gitlab.com/gitlab-org/release-cli`. If the runner cannot reach
+`registry.gitlab.com`, mirror the `release-cli` image locally and point the
+`release` job at the mirror.
+
+Validate changes to the pipeline before pushing:
+
+```bash
+glab ci lint .gitlab-ci.yml
+```
 
 ### GitLab group and GitHub organisation
 
 1. On `git.rlgspace.com`: **+ → New group**, path `thinkpad-quirks`, then
-   create the `thinkpad-x14-speaker-unmute` project inside it.
+   create the `thinkpad-x14-speaker-unmute` project inside it. Visibility must
+   be **Public** — COPR's builders and `makepkg` on users' machines clone
+   anonymously.
 2. On GitHub: create an organisation named `thinkpad-quirks` and an empty
    repository inside it.
 
@@ -53,11 +63,9 @@ place where tags are created.
    direction **Push**, password = the GitHub token, and tick **Mirror branches
    and tags**.
 
-The mirror only carries the git history. Release artefacts live in the GitLab
-package registry, and a self-hosted instance may not be reachable from the
-public internet at all — so decide deliberately what GitHub visitors should
-see. Options: point them at `git.rlgspace.com` for downloads, or attach the
-`.deb` and `.rpm` to a GitHub release as well.
+The mirror only carries the git history — release artefacts live in the GitLab
+package registry. Either point GitHub visitors at `git.rlgspace.com` for
+downloads, or attach the `.deb` and `.rpm` to a GitHub release as well.
 
 ### COPR
 
@@ -70,10 +78,8 @@ see. Options: point them at `git.rlgspace.com` for downloads, or attach the
    - spec file: `packaging/thinkpad-x14-speaker-unmute.spec`
    - build method: `rpkg` or `make_srpm`, whichever the project defaults to.
 
-COPR's builders must be able to clone that URL. A self-hosted instance behind a
-VPN or a private network cannot be reached from Fedora's infrastructure, in
-which case either the project has to be publicly readable, or COPR should build
-from the GitHub mirror instead.
+COPR's builders clone that URL anonymously over the public internet, which is
+why the project has to stay public.
 
 COPR builds the same spec that CI does, so a green `build:rpm` job is a good
 predictor of a green COPR build.
@@ -90,10 +96,9 @@ predictor of a green COPR build.
    git add PKGBUILD .SRCINFO && git commit && git push
    ```
 
-The AUR PKGBUILD downloads the release tarball from `git.rlgspace.com`, so that
-URL must be reachable from the public internet for Arch users to install the
-package. If the instance is private, point `url=` and `source=` at the GitHub
-mirror instead.
+The AUR PKGBUILD downloads the release tarball from `git.rlgspace.com`, so
+`makepkg` on a user's machine fetches it anonymously — another reason the
+project stays public.
 
 `sha256sums` is currently `SKIP`; replace it with the real checksum of the
 release tarball before publishing, so users are not trusting an unverified
@@ -122,6 +127,7 @@ version in the README's example filenames.
 ```bash
 make && sudo ./tools/verify.sh          # module behaviour
 shellcheck -S warning install.sh uninstall.sh tools/*.sh packaging/*.sh
+glab ci lint .gitlab-ci.yml             # pipeline config
 bash packaging/build-deb.sh             # needs debhelper, dh-dkms, dpkg-dev
 bash packaging/build-rpm.sh             # needs rpm-build, rpmdevtools
 ```
@@ -148,8 +154,8 @@ The pipeline then:
 3. `publish:generic` — uploads every artefact plus `install.sh` and
    `SHA256SUMS` to the generic package registry.
 4. `publish:deb-registry` — also pushes the `.deb` to GitLab's Debian registry.
-   That registry is experimental and must be enabled by an instance
-   administrator, so the job is `allow_failure: true`; the `.deb` is always
+   That registry is enabled on this instance but is still an experimental
+   GitLab feature, so the job is `allow_failure: true`; the `.deb` is always
    reachable through the generic registry and the release page.
 5. `release` — creates the GitLab release, generating asset links from whatever
    was actually built rather than from hard-coded filenames.
