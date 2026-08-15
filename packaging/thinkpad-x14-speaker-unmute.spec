@@ -60,7 +60,7 @@ fi
 
 %files
 %license LICENSE
-%doc README.md docs/FINDINGS.md docs/acpi-interface-map.md
+%doc README.md docs/DEVELOPMENT.md docs/FINDINGS.md docs/acpi-interface-map.md
 %{_usrsrc}/%{name}-%{version}/
 %{_prefix}/lib/modules-load.d/%{name}.conf
 
