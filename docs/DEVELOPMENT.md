@@ -66,8 +66,8 @@ under `/etc` by `install.sh`, which is a local administrative action.
 The `ec_sys` + systemd-oneshot approach — the one most people find first — works
 on Debian-family distributions but hits two walls elsewhere:
 
-1. **The module does not exist.** Neither Fedora nor RHEL enables
-   `CONFIG_ACPI_EC_DEBUGFS`
+1. **The module does not exist.** Fedora does not enable
+   `CONFIG_ACPI_EC_DEBUGFS`, and neither does RHEL
    ([Red Hat Bugzilla #1943318](https://bugzilla.redhat.com/show_bug.cgi?id=1943318)
    has been open for years; Debian
    [explicitly enabled it](https://salsa.debian.org/kernel-team/linux/-/merge_requests/1182/commits)).
@@ -79,7 +79,7 @@ on Debian-family distributions but hits two walls elsewhere:
 Meanwhile [`drivers/acpi/ec_sys.c`](https://github.com/torvalds/linux/blob/master/drivers/acpi/ec_sys.c)
 is itself nothing more than a debugfs wrapper around `ec_read` / `ec_write`, so
 this module makes **exactly the same kernel calls**, minus the debugfs layer
-that RHEL blocks. Since Secure Boot requires signing an out-of-tree module
+those distributions block. Since Secure Boot requires signing an out-of-tree module
 either way, signing this one is simpler than signing a rebuilt `ec_sys` and then
 fighting lockdown.
 
@@ -142,7 +142,7 @@ sudo dmesg | grep thinkpad_x14
 | Script | Purpose |
 |---|---|
 | `tools/dump-acpi.sh` | Dump and disassemble this machine's own ACPI tables |
-| `tools/ec-read-acpi.sh` | Read EC registers **without `ec_sys`**, through the firmware's `\RBEC` helper. The only ready-made way to inspect the EC on RHEL — still needs `acpi_call`. |
+| `tools/ec-read-acpi.sh` | Read EC registers **without `ec_sys`**, through the firmware's `\RBEC` helper. The only ready-made way to inspect the EC where `ec_sys` is absent — still needs `acpi_call`. |
 | `tools/verify.sh` | End-to-end test of the module's behaviour |
 
 ## Packaging
@@ -168,7 +168,7 @@ Both failure modes are silent by nature, so CI inspects the built packages with
 `/usr/src/<name>-<version>/`.
 
 CI (`.gitlab-ci.yml`) runs only on tags: it lints, builds the `.deb` on
-`debian:12` and the `.rpm` on `almalinux:9` and `fedora:41`, publishes to the
+`debian:12` and the `.rpm` on `fedora:44` and `almalinux:10`, publishes to the
 package registries and creates the release. Validate pipeline changes with
 `glab ci lint .gitlab-ci.yml` before pushing. Release procedure and
 distribution-channel setup are in [`RELEASING.md`](RELEASING.md).

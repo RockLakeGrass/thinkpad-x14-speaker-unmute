@@ -111,9 +111,18 @@ build:rpm:
   image: ${RPM_IMAGE}
   parallel:
     matrix:
-      # .el9 installs on RHEL 9, Rocky and AlmaLinux; .fc* covers Fedora.
-      - RPM_IMAGE: almalinux:9
-      - RPM_IMAGE: fedora:41
+      # Fedora is the target that actually runs on this hardware: it is Panther
+      # Lake, so it needs a recent kernel.
+      #
+      # The .el10 build is a courtesy for people running RHEL 10 (or Rocky /
+      # AlmaLinux 10) who have replaced the stock kernel with a newer one -
+      # 6.12 as shipped does not support this machine. There is deliberately no
+      # el9 build: that kernel cannot drive this hardware at all.
+      #
+      # These mirror the COPR chroots, so a green job here predicts a green
+      # COPR build.
+      - RPM_IMAGE: fedora:44
+      - RPM_IMAGE: almalinux:10
   script:
     - dnf install -y -q rpm-build rpmdevtools tar gzip sed >/dev/null
     - *version
@@ -212,8 +221,12 @@ release:
 
       Install with your package manager:
 
-          sudo dnf install ./${PKG}-${VERSION}-1.el9.noarch.rpm
-          sudo apt install ./${PKG}-dkms_${VERSION}_all.deb
+          sudo dnf install ./${PKG}-${VERSION}-1.fc44.noarch.rpm    # Fedora
+          sudo apt install ./${PKG}-dkms_${VERSION}_all.deb         # Debian / Ubuntu
+
+      An .el10 build is also attached, for RHEL 10 systems running a kernel
+      newer than the stock one. The shipped 6.12 kernel does not support this
+      machine.
 
       Or run the installer:
 

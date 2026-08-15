@@ -9,8 +9,8 @@ the Embedded Controller that nothing ever clears at boot. The module clears it,
 at load time and after every resume.
 
 Unlike the widespread `ec_sys` + systemd workaround, it needs no debugfs, so it
-also works on RHEL, Fedora, Rocky and AlmaLinux, and stays compatible with
-Secure Boot once signed.
+works on Fedora and other distributions built without `CONFIG_ACPI_EC_DEBUGFS`,
+and stays compatible with Secure Boot once signed.
 
 ## Supported hardware
 
@@ -26,6 +26,17 @@ The module refuses to load on anything else.
 > register. EC layouts are specific to a model and firmware version, and the
 > same offset on another machine could be a charge threshold or a fan speed.
 
+### A note on distributions
+
+This is Panther Lake hardware, so it needs a recent kernel. Fedora and current
+Ubuntu / Debian releases are the sensible choices, and are what the packages
+target.
+
+An `.el10` package is built as well, but only for people running RHEL 10 (or
+Rocky / AlmaLinux 10) who have **replaced the stock kernel** with a newer one —
+the 6.12 kernel RHEL 10 ships does not support this machine. There is no `.el9`
+package: that kernel cannot drive this hardware at all.
+
 ## Install
 
 All of the options below install the same DKMS module, so it is rebuilt
@@ -38,25 +49,24 @@ Grab the `.deb` or `.rpm` from the
 (`SHA256SUMS` is published alongside them):
 
 ```bash
+# Fedora
+sudo dnf install ./thinkpad-x14-speaker-unmute-1.0-1.fc44.noarch.rpm
+
 # Debian / Ubuntu
 sudo apt install ./thinkpad-x14-speaker-unmute-dkms_1.0_all.deb
-
-# RHEL / Rocky / AlmaLinux
-sudo dnf install ./thinkpad-x14-speaker-unmute-1.0-1.el9.noarch.rpm
-
-# Fedora
-sudo dnf install ./thinkpad-x14-speaker-unmute-1.0-1.fc41.noarch.rpm
 ```
 
-`dkms` is required. On RHEL-family distributions it lives in EPEL:
-`sudo dnf install epel-release`.
+`dkms` is required. On Fedora it is in the main repositories; on RHEL 10 it
+comes from EPEL (`sudo dnf install epel-release`).
 
-### COPR (Fedora / RHEL / Rocky / AlmaLinux)
+### COPR (Fedora)
 
 ```bash
 sudo dnf copr enable FAS-USER/thinkpad-x14-speaker-unmute
 sudo dnf install thinkpad-x14-speaker-unmute
 ```
+
+Also carries an EPEL 10 build for the RHEL 10 case described above.
 
 ### AUR (Arch)
 
@@ -128,7 +138,7 @@ reads `EC[0x3b]=0x18, bit0 already clear` instead. Both are fine.
 
 ```bash
 sudo apt purge thinkpad-x14-speaker-unmute-dkms   # Debian / Ubuntu
-sudo dnf remove thinkpad-x14-speaker-unmute       # RHEL family
+sudo dnf remove thinkpad-x14-speaker-unmute       # Fedora / RHEL
 sudo bash install.sh --uninstall                  # installer script
 ```
 

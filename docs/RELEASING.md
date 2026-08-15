@@ -31,7 +31,7 @@ Every job carries `tags: [linux, docker, amd64]` through the `default:` block in
 arm64 runners, and while the packages themselves are `noarch`/`all`, the RPM
 dist tag and the DKMS build environment both come from the builder.
 
-The runner needs to pull `debian:12`, `almalinux:9`, `fedora:41` and
+The runner needs to pull `debian:12`, `fedora:44`, `almalinux:10` and
 `registry.gitlab.com/gitlab-org/release-cli`. If the runner cannot reach
 `registry.gitlab.com`, mirror the `release-cli` image locally and point the
 `release` job at the mirror.
@@ -70,8 +70,20 @@ downloads, or attach the `.deb` and `.rpm` to a GitHub release as well.
 ### COPR
 
 1. Create a project at <https://copr.fedorainfracloud.org>.
-2. Add build targets: `epel-9-x86_64`, `fedora-rawhide-x86_64` and the current
-   Fedora releases. The package is `noarch`, so one architecture is enough.
+2. Add build targets: `fedora-44-x86_64` and `epel-10-x86_64`. The package is
+   `noarch`, so one architecture per chroot is enough.
+
+   Fedora is the real target: this is Panther Lake hardware and needs a recent
+   kernel. `epel-10` is a courtesy build for RHEL 10 users who have replaced the
+   stock 6.12 kernel. There is deliberately no `epel-9` — that kernel cannot
+   drive this machine.
+
+   Use the `epel-*` chroots rather than the bare `rhel-*` ones: `dkms` lives in
+   EPEL, so a `rhel-*` chroot cannot resolve the dependency.
+
+   These chroots mirror the CI matrix, so a green `build:rpm` predicts a green
+   COPR build. When Fedora branches, add the new chroot here and bump the image
+   in `.gitlab-ci.yml` together.
 3. Add a package with source type **SCM**:
    - clone URL: `https://git.rlgspace.com/thinkpad-quirks/thinkpad-x14-speaker-unmute`
    - committish: the tag you want to build
@@ -150,7 +162,7 @@ The pipeline then:
 
 1. `lint` — shellcheck, spec parse, and a check that the tag matches
    `src/dkms.conf` and the spec.
-2. `build:deb` on `debian:12`, `build:rpm` on `almalinux:9` and `fedora:41`.
+2. `build:deb` on `debian:12`, `build:rpm` on `fedora:44` and `almalinux:10`.
 3. `publish:generic` — uploads every artefact plus `install.sh` and
    `SHA256SUMS` to the generic package registry.
 4. `publish:deb-registry` — also pushes the `.deb` to GitLab's Debian registry.
