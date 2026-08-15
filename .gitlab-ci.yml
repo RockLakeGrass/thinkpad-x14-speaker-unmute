@@ -46,6 +46,16 @@ default:
   GENERIC_URL="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/${PKG}/${VERSION}"
   echo "building ${PKG} ${VERSION}"
 
+# Read the Debian build dependencies out of debian/control, handling folded
+# continuation lines, and leave them in $DEPS for `apt-get satisfy`. Both the
+# lint check and the actual install use this, so there is one source of truth.
+.build_deps: &build_deps |
+  DEPS=$(awk '/^Build-Depends:/{sub(/^Build-Depends: */,""); p=1; print; next}
+              p && /^[ \t]/{sub(/^[ \t]+/,""); print; next}
+              p{p=0}' debian/control | tr '\n' ' ')
+  [ -n "$DEPS" ] || { echo "could not read Build-Depends from debian/control" >&2; exit 1; }
+  echo "Build-Depends: ${DEPS}"
+
 # ---------------------------------------------------------------------------
 # check
 # ---------------------------------------------------------------------------
@@ -68,17 +78,21 @@ lint:
       done
       grep -q "^${SRC}/dkms.conf$" "debian/${PKG}-dkms.dkms" || {
         echo "debian/${PKG}-dkms.dkms does not point at ${SRC}/dkms.conf" >&2; exit 1; }
-    # Every Build-Depends must be installable in the build image. A missing one
-    # otherwise surfaces only as a dpkg-checkbuilddeps abort in build:deb,
-    # after the slow install step has already run.
+    # Every Build-Depends must be installable from this image's repositories.
+    # build:deb installs exactly this set, so an unsatisfiable entry would
+    # otherwise only surface there, after its slow install step has run.
+    #
+    # This asks whether the dependencies *could* be installed, not whether they
+    # are: this job deliberately does not carry the build toolchain, so
+    # dpkg-checkbuilddeps would fail here unconditionally.
+    - *build_deps
     - |
-      DEPS=$(dpkg-checkbuilddeps 2>&1 || true)
-      if echo "$DEPS" | grep -q "Unmet build dependencies"; then
-        echo "$DEPS" >&2
-        echo "the build image is missing a Build-Depends listed in debian/control" >&2
+      if ! apt-get satisfy -s -y "$DEPS" >/dev/null 2>&1; then
+        apt-get satisfy -s -y "$DEPS" || true
+        echo "a Build-Depends from debian/control is not installable in debian:12" >&2
         exit 1
       fi
-      echo "build dependencies satisfiable"
+      echo "build dependencies are satisfiable"
     - shellcheck -S warning install.sh uninstall.sh tools/*.sh packaging/*.sh
     - rpmspec -P "packaging/${PKG}.spec" > /dev/null
     - |
@@ -97,9 +111,13 @@ build:deb:
   image: debian:12
   script:
     - apt-get update -qq
-    # dh-dkms is a separate package from dkms and is what provides the
-    # dh-sequence-dkms build dependency; without it dpkg-checkbuilddeps aborts.
-    - apt-get install -y -qq dkms dh-dkms debhelper dpkg-dev build-essential fakeroot >/dev/null
+    # Only the tools needed to *drive* the build are named here. The build
+    # dependencies themselves come from debian/control via `apt-get satisfy`,
+    # so the two can never drift apart - a hand-copied list is how the
+    # dh-sequence-dkms dependency went missing and broke the first v1.0 tag.
+    - apt-get install -y -qq dpkg-dev fakeroot >/dev/null
+    - *build_deps
+    - apt-get satisfy -y -qq "$DEPS" >/dev/null
     - *version
     - bash packaging/build-deb.sh
     # dh_dkms fails silently if debian/<package>.dkms is missing or points at

@@ -163,9 +163,15 @@ Both write into `dist/`. Three things are easy to get wrong:
 - `dkms mkdeb` / `dkms mkrpm` were removed in dkms 3.x. The Debian package is
   built with the standard `dpkg-buildpackage` toolchain instead.
 
-Both failure modes are silent by nature, so CI inspects the built packages with
+The first two fail silently, so CI inspects the built packages with
 `dpkg-deb -c` and `rpm -qlp` and fails if the three source files are not in
 `/usr/src/<name>-<version>/`.
+
+`build:deb` does not carry a hand-written list of build dependencies. It reads
+them out of `debian/control` and installs them with `apt-get satisfy`, because
+a second copy of that list is a copy that drifts — the missing
+`dh-sequence-dkms` that broke the first tagged pipeline was exactly that.
+`lint` checks the same list is installable before the build stage runs.
 
 CI (`.gitlab-ci.yml`) runs only on tags: it lints, builds the `.deb` on
 `debian:12` and the `.rpm` on `fedora:44` and `almalinux:10`, publishes to the
