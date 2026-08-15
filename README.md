@@ -57,7 +57,7 @@ automatically on kernel upgrades. Pick whichever fits your distribution.
 ### Packages (recommended)
 
 Each release ships a `.deb` and `.rpm` on the
-[releases page](https://gitlab.com/thinkpad-quirks/thinkpad-x14-speaker-unmute/-/releases),
+[releases page](https://git.rlgspace.com/thinkpad-quirks/thinkpad-x14-speaker-unmute/-/releases),
 along with `SHA256SUMS`.
 
 ```bash
@@ -96,7 +96,7 @@ For distributions without a package. It detects `apt`, `dnf`, `pacman` or
 `zypper`, installs the build dependencies, and registers the module with DKMS.
 
 ```bash
-curl -fsSLO https://gitlab.com/thinkpad-quirks/thinkpad-x14-speaker-unmute/-/releases/v1.0/downloads/install.sh
+curl -fsSLO https://git.rlgspace.com/thinkpad-quirks/thinkpad-x14-speaker-unmute/-/releases/v1.0/downloads/install.sh
 less install.sh
 sudo bash install.sh
 ```
@@ -105,7 +105,7 @@ The one-liner form works too, at the usual cost of running code you have not
 read:
 
 ```bash
-curl -fsSL https://gitlab.com/thinkpad-quirks/thinkpad-x14-speaker-unmute/-/releases/v1.0/downloads/install.sh | sudo bash
+curl -fsSL https://git.rlgspace.com/thinkpad-quirks/thinkpad-x14-speaker-unmute/-/releases/v1.0/downloads/install.sh | sudo bash
 ```
 
 The script never reads from stdin, so piping does not confuse it. Useful flags:
@@ -125,7 +125,7 @@ hardware, and nobody else.
 ### From source
 
 ```bash
-git clone https://gitlab.com/thinkpad-quirks/thinkpad-x14-speaker-unmute
+git clone https://git.rlgspace.com/thinkpad-quirks/thinkpad-x14-speaker-unmute
 cd thinkpad-x14-speaker-unmute
 sudo ./install.sh
 ```

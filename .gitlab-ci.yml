@@ -117,10 +117,12 @@ publish:generic:
       - dist/
     expire_in: 1 week
 
-# GitLab's Debian package registry is still marked experimental and is gated
-# behind the `debian_packages` feature flag on many instances. This job is
-# allowed to fail so a disabled registry cannot block a release; the .deb is
-# always reachable through the generic registry and the release assets.
+# GitLab's Debian package registry is still marked experimental. On a
+# self-hosted instance it has to be turned on by an administrator (Admin area →
+# Settings → Packages, plus the `debian_packages` feature flag on older
+# versions). This job is allowed to fail so a disabled registry cannot block a
+# release; the .deb is always reachable through the generic registry and the
+# release assets.
 publish:deb-registry:
   stage: publish
   image: debian:12

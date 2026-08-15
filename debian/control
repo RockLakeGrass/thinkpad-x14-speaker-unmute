@@ -4,7 +4,7 @@ Priority: optional
 Maintainer: Hanming Wang <hanming.wang@rlgspace.com>
 Build-Depends: debhelper-compat (= 13), dh-sequence-dkms
 Standards-Version: 4.6.2
-Homepage: https://gitlab.com/thinkpad-quirks/thinkpad-x14-speaker-unmute
+Homepage: https://git.rlgspace.com/thinkpad-quirks/thinkpad-x14-speaker-unmute
 Rules-Requires-Root: no
 
 Package: thinkpad-x14-speaker-unmute-dkms

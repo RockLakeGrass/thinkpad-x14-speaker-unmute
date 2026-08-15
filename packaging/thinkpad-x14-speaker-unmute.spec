@@ -6,7 +6,7 @@ Release:        1%{?dist}
 Summary:        Clear the EC speaker-amplifier hard-mute bit on the ThinkPad X14 Gen 1
 
 License:        GPL-2.0-or-later
-URL:            https://gitlab.com/thinkpad-quirks/thinkpad-x14-speaker-unmute
+URL:            https://git.rlgspace.com/thinkpad-quirks/thinkpad-x14-speaker-unmute
 Source0:        %{name}-%{version}.tar.gz
 
 BuildArch:      noarch

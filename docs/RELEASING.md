@@ -1,18 +1,22 @@
 # Releasing
 
-The canonical repository is on GitLab; GitHub is a push mirror. Releases are
-built by `.gitlab-ci.yml`, which runs only when a tag is pushed.
+The canonical repository is the self-hosted GitLab instance at
+`git.rlgspace.com`; GitHub is a push mirror. Releases are built by
+`.gitlab-ci.yml`, which runs only when a tag is pushed.
+
+    git@git.rlgspace.com:thinkpad-quirks/thinkpad-x14-speaker-unmute.git
 
 ## One-time setup
 
 ### Namespaces
 
 The GitLab group and the GitHub organisation are both `thinkpad-quirks`; that
-name is already baked into `README.md`, `install.sh`, the spec, the `PKGBUILD`,
-`debian/control` and `debian/copyright`.
+name and the `git.rlgspace.com` host are already baked into `README.md`,
+`install.sh`, the spec, the `PKGBUILD`, `debian/control` and `debian/copyright`.
 
 `install.sh` honours `TPX14_NAMESPACE` and `TPX14_GIT_HOST` from the
-environment, so a fork can be tested without editing the script.
+environment, so a fork or a staging instance can be tested without editing the
+script.
 
 COPR is the exception. Its owner is a Fedora Account System name, not the
 GitLab group, so the README carries a separate `FAS-USER` placeholder that must
@@ -20,10 +24,20 @@ be filled in once the COPR project exists. Making the three match would require
 requesting a FAS group, which is not worth the wait for a first release; the
 project can be moved into a group later without breaking the GitLab side.
 
+### Runner
+
+The pipeline needs a Docker-executor runner that can pull `debian:12`,
+`almalinux:9`, `fedora:41` and `registry.gitlab.com/gitlab-org/release-cli`. No
+`tags:` are set on the jobs, so either the runner must accept untagged jobs, or
+you add matching `tags:` to `.gitlab-ci.yml`.
+
+If the instance cannot reach `registry.gitlab.com`, mirror the `release-cli`
+image locally and point the `release` job at the mirror.
+
 ### GitLab group and GitHub organisation
 
-1. On GitLab: **+ → New group**, path `thinkpad-quirks`. Create the project
-   inside it.
+1. On `git.rlgspace.com`: **+ → New group**, path `thinkpad-quirks`, then
+   create the `thinkpad-x14-speaker-unmute` project inside it.
 2. On GitHub: create an organisation named `thinkpad-quirks` and an empty
    repository inside it.
 
@@ -39,9 +53,11 @@ place where tags are created.
    direction **Push**, password = the GitHub token, and tick **Mirror branches
    and tags**.
 
-Note that the mirror only carries the git history. Release artefacts live in the
-GitLab package registry, so the README on GitHub should link back to GitLab for
-downloads.
+The mirror only carries the git history. Release artefacts live in the GitLab
+package registry, and a self-hosted instance may not be reachable from the
+public internet at all — so decide deliberately what GitHub visitors should
+see. Options: point them at `git.rlgspace.com` for downloads, or attach the
+`.deb` and `.rpm` to a GitHub release as well.
 
 ### COPR
 
@@ -49,10 +65,15 @@ downloads.
 2. Add build targets: `epel-9-x86_64`, `fedora-rawhide-x86_64` and the current
    Fedora releases. The package is `noarch`, so one architecture is enough.
 3. Add a package with source type **SCM**:
-   - clone URL: the GitLab repository
+   - clone URL: `https://git.rlgspace.com/thinkpad-quirks/thinkpad-x14-speaker-unmute`
    - committish: the tag you want to build
    - spec file: `packaging/thinkpad-x14-speaker-unmute.spec`
    - build method: `rpkg` or `make_srpm`, whichever the project defaults to.
+
+COPR's builders must be able to clone that URL. A self-hosted instance behind a
+VPN or a private network cannot be reached from Fedora's infrastructure, in
+which case either the project has to be publicly readable, or COPR should build
+from the GitHub mirror instead.
 
 COPR builds the same spec that CI does, so a green `build:rpm` job is a good
 predictor of a green COPR build.
@@ -68,6 +89,11 @@ predictor of a green COPR build.
    makepkg --printsrcinfo > .SRCINFO
    git add PKGBUILD .SRCINFO && git commit && git push
    ```
+
+The AUR PKGBUILD downloads the release tarball from `git.rlgspace.com`, so that
+URL must be reachable from the public internet for Arch users to install the
+package. If the instance is private, point `url=` and `source=` at the GitHub
+mirror instead.
 
 `sha256sums` is currently `SKIP`; replace it with the real checksum of the
 release tarball before publishing, so users are not trusting an unverified
@@ -122,9 +148,9 @@ The pipeline then:
 3. `publish:generic` — uploads every artefact plus `install.sh` and
    `SHA256SUMS` to the generic package registry.
 4. `publish:deb-registry` — also pushes the `.deb` to GitLab's Debian registry.
-   That registry is still experimental and gated behind the `debian_packages`
-   feature flag on many instances, so the job is `allow_failure: true`; the
-   `.deb` is always reachable through the generic registry and the release page.
+   That registry is experimental and must be enabled by an instance
+   administrator, so the job is `allow_failure: true`; the `.deb` is always
+   reachable through the generic registry and the release page.
 5. `release` — creates the GitLab release, generating asset links from whatever
    was actually built rather than from hard-coded filenames.
 
@@ -133,4 +159,5 @@ The pipeline then:
 - Trigger a COPR rebuild against the new tag.
 - Update the AUR `pkgver` and `sha256sums`, regenerate `.SRCINFO`, push.
 - Confirm the installer permalink resolves:
-  `https://gitlab.com/thinkpad-quirks/thinkpad-x14-speaker-unmute/-/releases/v1.1/downloads/install.sh`
+  `https://git.rlgspace.com/thinkpad-quirks/thinkpad-x14-speaker-unmute/-/releases/v1.1/downloads/install.sh`
+- Confirm the GitHub mirror picked up the tag.

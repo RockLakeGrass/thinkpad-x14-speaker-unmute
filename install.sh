@@ -6,7 +6,7 @@
 # module with DKMS so it survives kernel upgrades.
 #
 # Recommended:
-#     curl -fsSLO https://gitlab.com/thinkpad-quirks/thinkpad-x14-speaker-unmute/-/releases/v1.0/downloads/install.sh
+#     curl -fsSLO https://git.rlgspace.com/thinkpad-quirks/thinkpad-x14-speaker-unmute/-/releases/v1.0/downloads/install.sh
 #     less install.sh
 #     sudo bash install.sh
 #
@@ -21,7 +21,7 @@ set -euo pipefail
 # Both can be overridden from the environment, which is useful when testing
 # against a fork before a release exists upstream.
 NAMESPACE="${TPX14_NAMESPACE:-thinkpad-quirks}"
-GIT_HOST="${TPX14_GIT_HOST:-gitlab.com}"
+GIT_HOST="${TPX14_GIT_HOST:-git.rlgspace.com}"
 
 VERSION="1.0"
 PKG="thinkpad-x14-speaker-unmute"
