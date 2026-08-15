@@ -1,4 +1,4 @@
-# Maintainer: Hanming Wang
+# Maintainer: Hanming Wang <hanming.wang@rlgspace.com>
 pkgname=thinkpad-x14-speaker-unmute-dkms
 _pkgbase=thinkpad-x14-speaker-unmute
 _modname=thinkpad_x14_speaker_unmute
@@ -6,7 +6,7 @@ pkgver=1.0
 pkgrel=1
 pkgdesc="Clear the EC speaker-amplifier hard-mute bit on the Lenovo ThinkPad X14 Gen 1 (DKMS)"
 arch=('any')
-url="https://gitlab.com/NAMESPACE/thinkpad-x14-speaker-unmute"
+url="https://gitlab.com/thinkpad-quirks/thinkpad-x14-speaker-unmute"
 license=('GPL-2.0-or-later')
 depends=('dkms')
 makedepends=('git')

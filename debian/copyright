@@ -1,6 +1,6 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: thinkpad-x14-speaker-unmute
-Source: https://gitlab.com/NAMESPACE/thinkpad-x14-speaker-unmute
+Source: https://gitlab.com/thinkpad-quirks/thinkpad-x14-speaker-unmute
 
 Files: *
 Copyright: 2026 Hanming Wang

@@ -5,30 +5,39 @@ built by `.gitlab-ci.yml`, which runs only when a tag is pushed.
 
 ## One-time setup
 
-### Namespace placeholders
+### Namespaces
 
-Before the first release, replace `NAMESPACE` with the real GitLab namespace in:
+The GitLab group and the GitHub organisation are both `thinkpad-quirks`; that
+name is already baked into `README.md`, `install.sh`, the spec, the `PKGBUILD`,
+`debian/control` and `debian/copyright`.
 
-- `README.md`
-- `install.sh` (the `NAMESPACE` variable near the top)
-- `packaging/thinkpad-x14-speaker-unmute.spec` (`URL:`)
-- `packaging/PKGBUILD` (`url=`)
-- `debian/control` (`Homepage:`)
-- `debian/copyright` (`Source:`)
+`install.sh` honours `TPX14_NAMESPACE` and `TPX14_GIT_HOST` from the
+environment, so a fork can be tested without editing the script.
 
-`install.sh` also honours `TPX14_NAMESPACE` and `TPX14_GIT_HOST` from the
-environment, which is handy for testing against a fork.
+COPR is the exception. Its owner is a Fedora Account System name, not the
+GitLab group, so the README carries a separate `FAS-USER` placeholder that must
+be filled in once the COPR project exists. Making the three match would require
+requesting a FAS group, which is not worth the wait for a first release; the
+project can be moved into a group later without breaking the GitLab side.
+
+### GitLab group and GitHub organisation
+
+1. On GitLab: **+ → New group**, path `thinkpad-quirks`. Create the project
+   inside it.
+2. On GitHub: create an organisation named `thinkpad-quirks` and an empty
+   repository inside it.
 
 ### GitHub mirror
 
 GitLab pushes to GitHub, not the other way round, so GitLab stays the single
 place where tags are created.
 
-1. On GitHub, create an empty repository and a fine-grained personal access
-   token with `Contents: read and write` on it.
+1. On GitHub, create a fine-grained personal access token with
+   `Contents: read and write` on the mirror repository.
 2. On GitLab: **Settings → Repository → Mirroring repositories**.
-3. Add `https://github.com/USER/thinkpad-x14-speaker-unmute.git`, direction
-   **Push**, password = the GitHub token, and tick **Mirror branches and tags**.
+3. Add `https://github.com/thinkpad-quirks/thinkpad-x14-speaker-unmute.git`,
+   direction **Push**, password = the GitHub token, and tick **Mirror branches
+   and tags**.
 
 Note that the mirror only carries the git history. Release artefacts live in the
 GitLab package registry, so the README on GitHub should link back to GitLab for
@@ -124,4 +133,4 @@ The pipeline then:
 - Trigger a COPR rebuild against the new tag.
 - Update the AUR `pkgver` and `sha256sums`, regenerate `.SRCINFO`, push.
 - Confirm the installer permalink resolves:
-  `https://gitlab.com/NAMESPACE/thinkpad-x14-speaker-unmute/-/releases/v1.1/downloads/install.sh`
+  `https://gitlab.com/thinkpad-quirks/thinkpad-x14-speaker-unmute/-/releases/v1.1/downloads/install.sh`

@@ -54,12 +54,10 @@ The module carries a DMI allowlist (`LENOVO` + `ThinkPad X14 Gen 1`) and
 Everything below installs the same DKMS module, so the kernel module is rebuilt
 automatically on kernel upgrades. Pick whichever fits your distribution.
 
-Replace `NAMESPACE` with the project's namespace in the URLs.
-
 ### Packages (recommended)
 
 Each release ships a `.deb` and `.rpm` on the
-[releases page](https://gitlab.com/NAMESPACE/thinkpad-x14-speaker-unmute/-/releases),
+[releases page](https://gitlab.com/thinkpad-quirks/thinkpad-x14-speaker-unmute/-/releases),
 along with `SHA256SUMS`.
 
 ```bash
@@ -78,10 +76,11 @@ sudo dnf install ./thinkpad-x14-speaker-unmute-1.0-1.fc41.noarch.rpm
 
 ### COPR (Fedora / RHEL / Rocky / AlmaLinux)
 
-Gets you a real repository with automatic updates:
+Gets you a real repository with automatic updates. The COPR owner is a Fedora
+Account System name, which is separate from the GitLab namespace:
 
 ```bash
-sudo dnf copr enable NAMESPACE/thinkpad-x14-speaker-unmute
+sudo dnf copr enable FAS-USER/thinkpad-x14-speaker-unmute
 sudo dnf install thinkpad-x14-speaker-unmute
 ```
 
@@ -97,7 +96,7 @@ For distributions without a package. It detects `apt`, `dnf`, `pacman` or
 `zypper`, installs the build dependencies, and registers the module with DKMS.
 
 ```bash
-curl -fsSLO https://gitlab.com/NAMESPACE/thinkpad-x14-speaker-unmute/-/releases/v1.0/downloads/install.sh
+curl -fsSLO https://gitlab.com/thinkpad-quirks/thinkpad-x14-speaker-unmute/-/releases/v1.0/downloads/install.sh
 less install.sh
 sudo bash install.sh
 ```
@@ -106,7 +105,7 @@ The one-liner form works too, at the usual cost of running code you have not
 read:
 
 ```bash
-curl -fsSL https://gitlab.com/NAMESPACE/thinkpad-x14-speaker-unmute/-/releases/v1.0/downloads/install.sh | sudo bash
+curl -fsSL https://gitlab.com/thinkpad-quirks/thinkpad-x14-speaker-unmute/-/releases/v1.0/downloads/install.sh | sudo bash
 ```
 
 The script never reads from stdin, so piping does not confuse it. Useful flags:
@@ -126,7 +125,7 @@ hardware, and nobody else.
 ### From source
 
 ```bash
-git clone https://gitlab.com/NAMESPACE/thinkpad-x14-speaker-unmute
+git clone https://gitlab.com/thinkpad-quirks/thinkpad-x14-speaker-unmute
 cd thinkpad-x14-speaker-unmute
 sudo ./install.sh
 ```
@@ -222,8 +221,10 @@ backlight), `HUBS` (USB port power) and other live flags.
 serialised against every other in-kernel EC user — `thinkpad_acpi`, the battery
 and thermal drivers, ACPI `_Qxx` event handlers.
 
-The module ships a DMI modalias, so udev coldplug loads it automatically;
-`install.sh` also drops a `/etc/modules-load.d/` entry as a fallback.
+The module ships a DMI modalias, so udev coldplug loads it automatically. A
+`modules-load.d` fragment is installed as a fallback — under `/usr/lib` by the
+packages, since it is vendor configuration rather than something you edit, and
+under `/etc` by `install.sh`, which is a local administrative action.
 
 ## Why not `ec_sys`
 
