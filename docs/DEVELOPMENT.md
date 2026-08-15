@@ -191,7 +191,6 @@ uninstall.sh                    thin wrapper around install.sh --uninstall
 .gitlab-ci.yml                  tag-triggered build, publish and release pipeline
 debian/                         Debian packaging (dh-dkms)
 packaging/*.spec                RPM packaging, also used by COPR
-packaging/PKGBUILD              Arch packaging for the AUR
 packaging/build-deb.sh          build the .deb into dist/
 packaging/build-rpm.sh          build the .rpm and .src.rpm into dist/
 docs/DEVELOPMENT.md             this file

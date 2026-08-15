@@ -66,9 +66,9 @@ lint:
     - apt-get update -qq
     - apt-get install -y -qq shellcheck rpm dpkg-dev >/dev/null
     - *version
-    # The packaging refers to src/ from four places (debian/rules, the spec,
-    # the PKGBUILD and install.sh). Catch a half-finished move here rather
-    # than in a package that installs an empty /usr/src directory.
+    # The packaging refers to src/ from three places (debian/rules, the spec
+    # and install.sh). Catch a half-finished move here rather than in a
+    # package that installs an empty /usr/src directory.
     - |
       for f in "${SRC}/${MOD}.c" "${SRC}/Makefile" "${SRC}/dkms.conf"; do
         [ -f "$f" ] || { echo "missing ${f}" >&2; exit 1; }

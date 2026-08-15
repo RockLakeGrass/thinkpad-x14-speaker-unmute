@@ -12,7 +12,7 @@ The canonical repository is the self-hosted GitLab instance at
 
 The GitLab group and the GitHub organisation are both `thinkpad-quirks`; that
 name and the `git.rlgspace.com` host are already baked into `README.md`,
-`install.sh`, the spec, the `PKGBUILD`, `debian/control` and `debian/copyright`.
+`install.sh`, the spec, `debian/control` and `debian/copyright`.
 
 `install.sh` honours `TPX14_NAMESPACE` and `TPX14_GIT_HOST` from the
 environment, so a fork or a staging instance can be tested without editing the
@@ -46,8 +46,8 @@ glab ci lint .gitlab-ci.yml
 
 1. On `git.rlgspace.com`: **+ → New group**, path `thinkpad-quirks`, then
    create the `thinkpad-x14-speaker-unmute` project inside it. Visibility must
-   be **Public** — COPR's builders and `makepkg` on users' machines clone
-   anonymously.
+   be **Public** — COPR's builders clone anonymously, and so does
+   `install.sh` when it fetches the release tarball.
 2. On GitHub: create an organisation named `thinkpad-quirks` and an empty
    repository inside it.
 
@@ -140,32 +140,31 @@ is why the GitLab project has to stay public.
 COPR builds the same spec that CI does, so a green `build:rpm` job is a good
 predictor of a green COPR build.
 
-### AUR
+### Arch / AUR
 
-1. Register at <https://aur.archlinux.org> and upload an SSH public key.
-2. `git clone ssh://aur@aur.archlinux.org/thinkpad-x14-speaker-unmute-dkms.git`
-3. Copy in `packaging/PKGBUILD`, then:
+Not packaged. Arch users install with `install.sh`, which handles `pacman` and
+registers the module with DKMS just as the packages do, so they are not missing
+kernel-upgrade rebuilds.
 
-   ```bash
-   updpkgsums                       # fill in sha256sums
-   makepkg --printsrcinfo > .SRCINFO
-   git add PKGBUILD .SRCINFO && git commit && git push
-   ```
+A `packaging/PKGBUILD` existed and was removed: publishing to the AUR means
+keeping a second repository in step by hand on every release — bumping
+`pkgver`, recomputing `sha256sums` against the release tarball, regenerating
+`.SRCINFO` — and nobody had asked for it. The README invites an issue from
+anyone who wants it, which is the point at which the upkeep is worth paying.
 
-The AUR PKGBUILD downloads the release tarball from `git.rlgspace.com`, so
-`makepkg` on a user's machine fetches it anonymously — another reason the
-project stays public.
-
-`sha256sums` is currently `SKIP`; replace it with the real checksum of the
-release tarball before publishing, so users are not trusting an unverified
-download.
+To bring it back, `git log --diff-filter=D -- packaging/PKGBUILD` finds the
+file. Two things it must get right: `sha256sums` has to be the real checksum of
+the release tarball rather than `SKIP`, and whatever the `package()` function
+installs has to actually exist in the tag being built — the last version
+installed `README.zh-CN.md`, which was added after `v1.0` was tagged and so was
+absent from that tarball.
 
 ## Cutting a release
 
-### 1. Bump the version in all five places
+### 1. Bump the version in all four places
 
 The pipeline cross-checks the first three and fails the `lint` or `build` stage
-on a mismatch, but the last two are only caught by a human.
+on a mismatch, but the last one is only caught by a human.
 
 | File | Field |
 |---|---|
@@ -173,7 +172,6 @@ on a mismatch, but the last two are only caught by a human.
 | `packaging/thinkpad-x14-speaker-unmute.spec` | `Version:` and a `%changelog` entry |
 | `debian/changelog` | a new stanza (native versioning, so `1.1`, not `1.1-1`) |
 | `install.sh` | `VERSION` |
-| `packaging/PKGBUILD` | `pkgver` |
 
 Also bump `MODULE_VERSION` in `src/thinkpad_x14_speaker_unmute.c`, and update
 the example filenames and release URLs in **both** `README.md` and
@@ -256,7 +254,6 @@ use `install.sh`. If the feature ever graduates, the job is worth revisiting.
 - Confirm COPR built the tag. The webhook fires on the tag push, so this should
   need no action; if nothing appears, check the GitLab webhook's delivery log
   before rebuilding by hand.
-- Update the AUR `pkgver` and `sha256sums`, regenerate `.SRCINFO`, push.
 - Confirm the installer permalink resolves:
   `https://git.rlgspace.com/thinkpad-quirks/thinkpad-x14-speaker-unmute/-/releases/v1.1/downloads/install.sh`
 - Confirm the GitHub mirror picked up the tag.

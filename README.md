@@ -66,16 +66,11 @@ sudo dnf install thinkpad-x14-speaker-unmute
 
 Also carries an EPEL 10 build for the RHEL 10 case described above.
 
-### AUR (Arch)
+### Installer script (Arch, openSUSE, anything else)
 
-```bash
-paru -S thinkpad-x14-speaker-unmute-dkms
-```
-
-### Installer script
-
-For distributions without a package. It detects `apt`, `dnf`, `pacman` or
-`zypper`, installs the build dependencies and registers the module with DKMS.
+This is the route for Arch — there is no AUR package. It detects `apt`, `dnf`,
+`pacman` or `zypper`, installs the build dependencies and registers the module
+with DKMS, so it is rebuilt on kernel upgrades just like the packages are.
 
 ```bash
 curl -fsSLO https://git.rlgspace.com/thinkpad-quirks/thinkpad-x14-speaker-unmute/-/releases/v1.0/downloads/install.sh
@@ -94,6 +89,9 @@ curl -fsSL https://git.rlgspace.com/thinkpad-quirks/thinkpad-x14-speaker-unmute/
 | `--no-dkms` | Build for the running kernel only; re-run after each kernel upgrade |
 | `--uninstall` | Remove the module, the DKMS entry and the boot-time config |
 | `--force` | Install on hardware outside the allowlist — see the warning above |
+
+If you would rather install this from the AUR, open an issue saying so. Nobody
+has asked yet, and that is the only thing keeping it unpackaged.
 
 ### From source
 
