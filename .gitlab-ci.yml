@@ -1,8 +1,8 @@
 # Release pipeline for thinkpad-x14-speaker-unmute.
 #
 # Runs only when a tag is pushed. Builds a source-only DKMS .deb and .rpm,
-# publishes them to the project package registries, and creates a GitLab
-# release whose asset links give the installer a stable download URL.
+# publishes them to the generic package registry, and creates a GitLab release
+# whose asset links give the installer a stable download URL.
 #
 # Requires a Docker executor on amd64; see the `default: tags:` block below.
 #
@@ -24,10 +24,6 @@ variables:
   MOD: thinkpad_x14_speaker_unmute
   # The module sources (.c, Makefile, dkms.conf) live here and nowhere else.
   SRC: src
-  # Suite name for the Debian package registry. The package is source-only and
-  # Architecture: all, so it is not tied to a Debian release and one suite
-  # serves every Debian and Ubuntu version.
-  DEB_CODENAME: stable
 
 # Every job must land on an amd64 runner: the packages are noarch/all, but the
 # .rpm dist tag and the DKMS build environment come from the builder, and an
@@ -181,7 +177,7 @@ build:rpm:
 # publish
 # ---------------------------------------------------------------------------
 # The generic package registry is stable and always available, so it is the
-# canonical home for release artefacts.
+# only home for release artefacts; the release job links to what lands here.
 publish:generic:
   stage: publish
   image: debian:12
@@ -205,48 +201,11 @@ publish:generic:
       - dist/
     expire_in: 1 week
 
-# The Debian package registry is enabled on this instance, but it is still an
-# experimental GitLab feature and an administrator can turn it off again. The
-# job is allowed to fail so that never blocks a release; the .deb is always
-# reachable through the generic registry and the release assets.
-publish:deb-registry:
-  stage: publish
-  image: debian:12
-  allow_failure: true
-  needs:
-    - lint
-    - build:deb
-  script:
-    - apt-get update -qq && apt-get install -y -qq curl >/dev/null
-    - *version
-    # A package can only be uploaded into a distribution that already exists.
-    # Creating one that is already there is an error, which is not: this job
-    # runs on every tag and only the first one needs to create anything.
-    #
-    # This call is the one place a JOB-TOKEN header is correct - the
-    # distributions API accepts it, the upload endpoint below does not.
-    - |
-      echo "ensuring the '${DEB_CODENAME}' distribution exists"
-      curl --silent --show-error --request POST \
-           --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
-           "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/debian_distributions?codename=${DEB_CODENAME}" \
-        || echo "could not create it; assuming it is already there"
-      echo
-    # Uploads use basic auth with the literal username gitlab-ci-token, not a
-    # JOB-TOKEN header; a header here is what produced a 404 rather than a 401.
-    #
-    # distribution and component have to be passed explicitly because we upload
-    # a bare .deb. The usual route is to hand GitLab a .changes file carrying
-    # that metadata, but build-deb.sh builds binary-only and deletes it.
-    - |
-      for f in dist/*.deb; do
-        name=$(basename "${f}")
-        echo "uploading ${name} to ${DEB_CODENAME}/main"
-        curl --fail-with-body --silent --show-error \
-             --user "gitlab-ci-token:${CI_JOB_TOKEN}" \
-             --upload-file "${f}" \
-             "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/debian/${name}?distribution=${DEB_CODENAME}&component=main"
-      done
+# There is deliberately no job for GitLab's Debian package registry. It would
+# give apt users a real repository, but GitLab labels it an Experiment that is
+# not ready for production, it has to be turned on from a Rails console, and it
+# 404s unconditionally under FIPS. The .deb is served from the generic registry
+# and the release page instead.
 
 # ---------------------------------------------------------------------------
 # release

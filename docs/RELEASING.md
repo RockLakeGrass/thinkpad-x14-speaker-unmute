@@ -225,36 +225,24 @@ The pipeline then:
 2. `build:deb` on `debian:12`, `build:rpm` on `fedora:44` and `almalinux:10`.
 3. `publish:generic` — uploads every artefact plus `install.sh` and
    `SHA256SUMS` to the generic package registry.
-4. `publish:deb-registry` — also pushes the `.deb` to GitLab's Debian registry,
-   which is what gives Debian and Ubuntu users an `apt` repository rather than
-   a file to download. See the notes below; the job is `allow_failure: true`,
-   and the `.deb` is always reachable through the generic registry and the
-   release page regardless.
-5. `release` — creates the GitLab release, generating asset links from whatever
+4. `release` — creates the GitLab release, generating asset links from whatever
    was actually built rather than from hard-coded filenames.
 
-#### The Debian registry, specifically
+#### Why there is no Debian registry job
 
-Three things about it are easy to get wrong, and all three return `404` rather
-than something that points at the cause. The first tagged pipeline hit all
-three at once:
+GitLab can serve a real `apt` repository, which would be the counterpart to
+COPR on the Fedora side. We do not use it. It is labelled an Experiment that
+"isn't ready for production use" with known security vulnerabilities, it is off
+by default and can only be turned on from a Rails console, and it is disabled
+outright under FIPS. An earlier attempt also showed the API is easy to get
+wrong in ways that all surface as a bare `404`: uploads need basic auth with
+the literal username `gitlab-ci-token` rather than a `JOB-TOKEN` header, the
+target distribution must be created first, and `distribution` and `component`
+have to be passed as query parameters when uploading a bare `.deb` instead of a
+`.changes` file.
 
-- **The upload endpoint does not take a `JOB-TOKEN` header.** It wants basic
-  auth with the literal username `gitlab-ci-token` and `$CI_JOB_TOKEN` as the
-  password. The header form works only for the *distributions* API, which is
-  why the job uses both styles a few lines apart.
-- **A distribution has to exist before anything can be uploaded into it.** The
-  job creates `$DEB_CODENAME` on every run and ignores the error when it is
-  already there.
-- **`distribution` and `component` must be given as query parameters** when
-  uploading a bare `.deb`. Normally that metadata rides along in a `.changes`
-  file, but `build-deb.sh` builds binary-only and deletes it.
-
-Also worth knowing: the registry is behind a feature flag an administrator has
-to enable, GitLab labels it an Experiment that "isn't ready for production use"
-with known security vulnerabilities, and it is disabled outright in FIPS mode —
-in which case these endpoints 404 no matter how the request is formed. That is
-why the job may fail without blocking a release.
+Debian and Ubuntu users therefore download the `.deb` from the release page, or
+use `install.sh`. If the feature ever graduates, the job is worth revisiting.
 
 ### 4. Afterwards
 

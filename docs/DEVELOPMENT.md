@@ -175,8 +175,8 @@ a second copy of that list is a copy that drifts — the missing
 
 CI (`.gitlab-ci.yml`) runs only on tags: it lints, builds the `.deb` on
 `debian:12` and the `.rpm` on `fedora:44` and `almalinux:10`, publishes to the
-package registries and creates the release. Validate pipeline changes with
-`glab ci lint .gitlab-ci.yml` before pushing. Release procedure and
+generic package registry and creates the release. Validate pipeline changes
+with `glab ci lint .gitlab-ci.yml` before pushing. Release procedure and
 distribution-channel setup are in [`RELEASING.md`](RELEASING.md).
 
 ## Repository layout
