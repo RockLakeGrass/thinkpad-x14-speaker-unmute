@@ -244,10 +244,17 @@ fire during resume**. The window is microseconds wide and occurs twice per boot,
 but it is not purely theoretical. Should this ever cause an observable problem,
 switching to option B means replacing a single function, `tpx14_clear_mute()`.
 
-## 7. Upstream status
+## 7. Resolution: fixed in BIOS 1.10
 
-As of August 2026 no upstream patch addresses this; every known fix is
-out-of-tree. Authoritative searches:
+Lenovo fixed this in firmware. BIOS 1.10 clears the bit itself, so on updated
+machines there is nothing left for an operating system to do:
+
+<https://think.lenovo.com.cn/support/driver/driverdetail.aspx?DEditid=161949>
+
+That makes a kernel-side fix unnecessary, and no upstream patch was submitted.
+The search below found nothing when it was run — 50001 archived messages by
+subject, and message bodies across the most recent 800 — so as far as the
+mailing list goes this defect was never discussed upstream at all.
 
 ```
 https://lore.kernel.org/platform-driver-x86/?q=dfn:thinkpad_acpi.c+AND+s:speaker
@@ -255,19 +262,18 @@ https://lore.kernel.org/all/?q=nq:"17aa"+AND+nq:"513d"
 https://lore.kernel.org/all/?q=nq:"X14 Gen 1"
 ```
 
-lore's web search is behind bot protection; for scripted searches use the open
-git archives instead:
+lore's web search is behind bot protection and returns 403 to scripts; the open
+git archive works instead:
 
 ```bash
-git clone --mirror https://lore.kernel.org/platform-driver-x86/0 pdx86-0.git
-# or the official public-inbox CLI
-lei q -o ~/mail/tp 'dfn:thinkpad_acpi.c AND s:speaker'
+git clone --depth=1 --bare https://lore.kernel.org/platform-driver-x86/0 pdx86-0.git
+cd pdx86-0.git && git fetch --deepen=50000
+git log --all --oneline -i --grep="thinkpad.*speaker"
 ```
 
-The right upstream form is a DMI quirk in
-`drivers/platform/x86/thinkpad_acpi.c` clearing the bit at init and at resume —
-that driver already uses `ec_read` / `ec_write` against bytes `0x2F` and `0x30`.
-Submit to `platform-driver-x86@vger.kernel.org`.
+What a `thinkpad_acpi` quirk would have looked like is recorded in
+[`DEVELOPMENT.md`](DEVELOPMENT.md), in case the same route is ever useful for a
+different machine.
 
 ## 8. Reproducing
 

@@ -202,11 +202,25 @@ tools/                          diagnostic and verification scripts
 
 ## Upstream
 
-As of August 2026 there is no upstream fix; every known workaround is
-out-of-tree. The natural upstream form is a DMI quirk in
-`drivers/platform/x86/thinkpad_acpi.c`, which already uses `ec_read` / `ec_write`
-against EC bytes `0x2F` and `0x30` — one more bit is a small extension. Submit
-to `platform-driver-x86@vger.kernel.org`.
+Not pursued, and no longer worth pursuing. Lenovo fixed the defect in BIOS
+1.10, so a kernel-side quirk would exist only to work around firmware that has
+already been corrected — and the natural place for it, a quirk in
+`drivers/platform/x86/lenovo/thinkpad_acpi.c`, would carry that dead weight
+indefinitely.
 
-Search queries for checking whether someone got there first are in
-[`FINDINGS.md`, section 7](FINDINGS.md).
+The groundwork is recorded here in case a similar defect turns up on another
+machine and the same route becomes relevant:
+
+- The driver lives at `drivers/platform/x86/lenovo/thinkpad_acpi.c` (it moved
+  into a vendor subdirectory), and patches go to
+  `platform-driver-x86@vger.kernel.org` plus
+  `ibm-acpi-devel@lists.sourceforge.net`. Use `scripts/get_maintainer.pl` for
+  the recipient list rather than a hardcoded one.
+- It identifies models by the first three characters of the BIOS version, not
+  with `dmi_system_id`: `TPACPI_Q_LNV3('R', '3', '9', true)` would have matched
+  this machine. `tpacpi_parse_fw_id()` is what derives that prefix.
+- EC access goes through the driver's own `acpi_ec_read()` / `acpi_ec_write()`,
+  which prefer the firmware's `ECRD` / `ECWR` methods and fall back to
+  `ec_read` / `ec_write`.
+- Resume is a `.resume` callback in a `struct ibm_struct`, walked by
+  `tpacpi_resume_handler()`. `mute_led` is the closest existing template.

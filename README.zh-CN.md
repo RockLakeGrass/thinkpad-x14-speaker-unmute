@@ -2,7 +2,21 @@
 
 [English](README.md) · **简体中文**
 
-联想 ThinkPad X14 Gen 1 在 Linux 下冷启动后内置扬声器完全没有声音。这个内核模块解决这个问题。
+> ## 已废弃 —— BIOS 1.10 已修复
+>
+> **请升级 BIOS，不要安装本模块。** 联想已在 BIOS 1.10 中修复该缺陷，固件自己会清除这一位，本模块已无事可做。
+>
+> 从[联想驱动页面](https://think.lenovo.com.cn/support/driver/driverdetail.aspx?DEditid=161949)下载，然后卸载本模块（如果装过）：
+>
+> ```bash
+> sudo apt purge thinkpad-x14-speaker-unmute-dkms   # Debian / Ubuntu
+> sudo dnf remove thinkpad-x14-speaker-unmute       # Fedora / RHEL
+> sudo bash install.sh --uninstall                  # 安装脚本
+> ```
+>
+> 仓库继续保留，一是为仍在使用 BIOS 1.09 及更早版本的人，二是 [`docs/FINDINGS.md`](docs/FINDINGS.md) 里的调查记录说明了如何定位这个 EC 寄存器 —— 这对在别的机器上遇到类似缺陷的人可能有参考价值。本项目不再维护。
+
+联想 ThinkPad X14 Gen 1 在 Linux 下冷启动后内置扬声器完全没有声音，**影响 BIOS 1.09 及更早版本**。这个内核模块解决这个问题。
 
 其他一切都正常 —— 耳机、蓝牙、USB 音频 —— 而且挂起唤醒一次之后扬声器就恢复了。根因是嵌入式控制器（EC）里的一个静音位在开机时没有任何东西去清除它。本模块在加载时和每次唤醒后清除它。
 
@@ -11,6 +25,8 @@
 | | |
 |---|---|
 | 机型 | Lenovo ThinkPad X14 Gen 1 |
+| 受影响的 BIOS | 1.09 及更早 |
+| 修复版本 | **1.10** —— 请升级而不是使用本模块 |
 | 已验证 | `21XMA000CD`，BIOS `R39ET27W (1.09)` |
 | 社区报告 | `21XM0006CD`，BIOS 1.07 |
 

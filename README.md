@@ -2,8 +2,29 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
+> ## Deprecated — fixed in BIOS 1.10
+>
+> **Update your BIOS instead of installing this.** Lenovo fixed the defect in
+> BIOS version 1.10; the firmware now clears the bit itself, so this module has
+> nothing left to do.
+>
+> Download it from
+> [Lenovo's driver page](https://think.lenovo.com.cn/support/driver/driverdetail.aspx?DEditid=161949),
+> then remove this module if you installed it:
+>
+> ```bash
+> sudo apt purge thinkpad-x14-speaker-unmute-dkms   # Debian / Ubuntu
+> sudo dnf remove thinkpad-x14-speaker-unmute       # Fedora / RHEL
+> sudo bash install.sh --uninstall                  # installer script
+> ```
+>
+> The repository stays up for anyone still on BIOS 1.09 or earlier, and because
+> the investigation in [`docs/FINDINGS.md`](docs/FINDINGS.md) documents how the
+> EC register was located — which may help someone facing a similar defect on
+> another machine. It is no longer maintained.
+
 The built-in speakers of the Lenovo ThinkPad X14 Gen 1 are silent under Linux
-after a cold boot. This kernel module fixes it.
+after a cold boot, on **BIOS 1.09 and earlier**. This kernel module fixes it.
 
 Everything else works — headphones, Bluetooth, USB audio — and a single
 suspend/resume cycle makes the speakers come back. The cause is a mute bit in
@@ -15,6 +36,8 @@ at load time and after every resume.
 | | |
 |---|---|
 | Model | Lenovo ThinkPad X14 Gen 1 |
+| Affected BIOS | 1.09 and earlier |
+| Fixed in BIOS | **1.10** — upgrade instead of using this |
 | Verified on | `21XMA000CD`, BIOS `R39ET27W (1.09)` |
 | Also reported | `21XM0006CD`, BIOS 1.07 |
 
